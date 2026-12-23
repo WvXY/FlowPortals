@@ -1,5 +1,10 @@
 // Small stroke icons share a single 24-unit grid with the editor controls.
 const paths = {
+  hand: 'M7.5 12V5.5a1.5 1.5 0 0 1 3 0V11m0-6V3.5a1.5 1.5 0 0 1 3 0V11m0-6a1.5 1.5 0 1 1 3 0v7m0-4a1.5 1.5 0 1 1 3 0v7.5a6.5 6.5 0 0 1-6.5 6.5h-1.2a7 7 0 0 1-5.5-2.7l-4-5a1.65 1.65 0 0 1 2.4-2.2l2.8 2.4V12',
+  panel: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM15 4v16',
+  rooms: 'M3 3h18v18H3zM3 12h9V3m0 9h9M9 12v9',
+  area: 'M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5M4 20 20 4',
+  lower: 'M3 6l7 7 4-4 7 8m-8 0h8V9',
   gallery: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   layers: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5', up:'m6 15 6-6 6 6',
   dots: 'M4 7h.2M12 4h.2M18 8h.2M9 12h.2M16 15h.2M5 18h.2M12 20h.2M21 18h.2',

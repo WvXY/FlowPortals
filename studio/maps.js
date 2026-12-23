@@ -3,7 +3,7 @@ import {clamp} from './plan.js';
 
 const $ = id => document.getElementById(id);
 const modes = {
-  none:{note:'Choose a map, then hover over the plan to inspect values.'},
+  none:{note:'Choose Heatmap, Gradient or Detour above the plan to explore walking patterns.'},
   heat:{name:'Traffic', palette:['#eff5ff','#75d6f4','#ffe568','#ff762f','#d30951'],
     note:'Warm colors show concentrated walking routes, not simulated crowds. Playback previews up to 10 trips.'},
   gradient:{name:'Entry distance', palette:['#dbffeb','#49dfc1','#43b7ec','#5979ed','#6936b3'],
@@ -111,10 +111,13 @@ export class MapLayers {
     document.addEventListener('pointerdown',e => {
       if (!e.target.closest('#map-tools')) toggle(false);
     });
-    $('map-tools').addEventListener('keydown',e => {
-      if (e.key==='Escape') { toggle(false); $('maps').focus(); e.stopPropagation(); }
+    document.addEventListener('keydown',e => {
+      if (!menu.hidden && e.key==='Escape') { toggle(false); $('maps').focus(); e.stopPropagation(); }
     });
-    for (const button of menu.querySelectorAll('[data-map]')) {
+    $('map-tools').addEventListener('focusout',e => {
+      if (e.relatedTarget && !$('map-tools').contains(e.relatedTarget)) toggle(false);
+    });
+    for (const button of document.querySelectorAll('[data-map]')) {
       const mode = button.dataset.map;
       if (mode!=='none') button.querySelector('em').style.background = `linear-gradient(135deg,${modes[mode].palette})`;
       button.onclick = () => {

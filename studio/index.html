@@ -11,13 +11,14 @@
 <body>
   <header>
     <div class="identity">
-      <div class="brand"><img src="portal.svg" alt="" width="34" height="36"><span>FlowPortals</span></div>
+      <div class="brand"><img src="portal.svg" alt="" width="33" height="33"><span>FlowPortals</span></div>
       <div class="popup-anchor">
         <button id="project" aria-haspopup="true" aria-expanded="false"><span id="name">Maple Residence</span><i data-icon="down"></i></button>
         <div id="plans" class="menu" hidden>
           <button data-action="new"><i data-icon="plus"></i>New floor plan</button>
           <button data-action="rename"><i data-icon="edit"></i>Rename plan</button>
           <button data-action="gallery"><i data-icon="gallery"></i>Browse examples</button>
+          <button data-action="help"><i data-icon="help"></i>Help &amp; shortcuts</button>
           <div class="menu-label">Quick access</div>
           <button data-example="house"><i data-icon="house"></i>Maple Residence</button>
           <button data-example="0"><i data-icon="plan"></i>Nested rooms</button>
@@ -27,12 +28,13 @@
       </div>
     </div>
     <nav aria-label="Workspace">
-      <button id="editor" aria-pressed="true"><i data-icon="draft"></i>Editor</button>
-      <button id="compare" aria-pressed="false"><i data-icon="compare"></i>Compare</button>
+      <button id="editor" aria-label="Editor" title="Editor" aria-pressed="true"><i data-icon="draft"></i><span>Editor</span></button>
+      <button id="compare" aria-label="Compare" title="Compare" aria-pressed="false"><i data-icon="compare"></i><span>Compare</span></button>
     </nav>
     <div class="actions">
-      <button class="square" id="help" aria-label="How to use FlowPortals" title="How to use FlowPortals"><i data-icon="help"></i></button>
-      <button class="outline" id="import" aria-label="Import"><i data-icon="upload"></i><span>Import</span></button>
+      <button id="examples" data-action="gallery" aria-haspopup="dialog" aria-label="Examples" title="Examples"><i data-icon="gallery"></i><span>Examples</span></button>
+      <button id="new-plan" data-action="new" aria-label="New plan" title="New plan"><i data-icon="plus"></i><span>New plan</span></button>
+      <button id="import" aria-label="Import" title="Import"><i data-icon="upload"></i><span>Import</span></button>
       <div class="popup-anchor">
         <button class="outline" id="export" aria-label="Export" aria-expanded="false" aria-haspopup="true"><i data-icon="download"></i><span>Export</span><i data-icon="down"></i></button>
         <div id="exports" class="menu right" hidden>
@@ -43,22 +45,31 @@
           <button data-export="csv" hidden><i data-icon="chart"></i>Comparison · CSV</button>
         </div>
       </div>
+      <button class="square" id="help" aria-label="How to use FlowPortals" title="How to use FlowPortals"><i data-icon="help"></i></button>
     </div>
   </header>
   <main>
-    <section id="workspace" aria-label="Floor plan canvas">
-      <div id="drawing"></div>
+    <section id="workspace" aria-label="Floor plan canvas" data-mode="select">
+      <div id="drawing" aria-label="Interactive plan"></div>
+      <div id="map-switcher" class="float" role="group" aria-label="Visualization maps">
+        <button data-map="none" aria-pressed="true" title="Floor plan"><i data-icon="plan"></i>Plan</button>
+        <button data-map="heat" aria-pressed="false" title="Traffic heatmap"><em></em>Heatmap</button>
+        <button data-map="gradient" aria-pressed="false" title="Entrance gradient"><em></em>Gradient</button>
+        <button data-map="detour" aria-pressed="false" title="Detour map"><em></em>Detour</button>
+      </div>
       <div class="float history edit-only">
         <button class="square" id="undo" disabled aria-label="Undo" title="Undo (Ctrl Z)"><i data-icon="undo"></i></button>
         <button class="square" id="redo" disabled aria-label="Redo" title="Redo (Ctrl Shift Z)"><i data-icon="redo"></i></button>
       </div>
       <div class="float tools edit-only" role="group" aria-label="Drawing tools">
         <button data-tool="select" title="Select or drag a door (V)" aria-pressed="true"><i data-icon="pointer"></i><span>Select</span></button>
+        <button data-tool="pan" title="Pan the plan (H)" aria-pressed="false"><i data-icon="hand"></i><span>Pan</span></button>
+        <b></b>
         <button data-tool="wall" title="Divide a room with a wall (W)" aria-pressed="false"><i data-icon="wall"></i><span>Wall</span></button>
         <button data-tool="door" title="Add a door (D)" aria-pressed="false"><i data-icon="door"></i><span>Door</span></button>
-        <button data-tool="entrance" title="Place the entrance (E)" aria-pressed="false"><i data-icon="enter"></i><span>Entrance</span></button>
+        <button data-tool="entrance" title="Place the entrance (E)" aria-pressed="false"><i data-icon="enter"></i><span>Entry</span></button>
         <b></b>
-        <button data-tool="erase" title="Erase an interior wall or door (X)" aria-pressed="false" class="square" aria-label="Erase"><i data-icon="erase"></i></button>
+        <button data-tool="erase" title="Erase an interior wall or door (X)" aria-pressed="false"><i data-icon="erase"></i><span>Erase</span></button>
       </div>
       <div id="transport" class="float" role="group" aria-label="Optimization playback" hidden>
         <button id="prev-step" class="square" aria-label="Previous iteration" title="Previous iteration (←)"><i data-icon="prev"></i></button>
@@ -75,28 +86,41 @@
         <button id="rotate" hidden><i data-icon="rotate"></i><span>Rotate</span></button>
         <button class="square" data-action="deselect" aria-label="Close tool"><i data-icon="x"></i></button>
       </div>
-      <div class="float zoom">
-        <button class="square" id="minus" aria-label="Zoom out"><i data-icon="minus"></i></button>
-        <button id="percent" title="Reset view">100%</button>
-        <button class="square" id="plus" aria-label="Zoom in"><i data-icon="plus"></i></button>
+      <footer class="canvas-footer">
+        <div class="stats" aria-label="Floor plan overview">
+          <span><i data-icon="rooms"></i><strong id="rooms">–</strong><span id="room-unit">rooms</span></span>
+          <span><i data-icon="door"></i><strong id="doors">–</strong><span id="door-unit">doors</span></span>
+          <span title="Total area"><i data-icon="area"></i><strong id="area">–</strong></span>
+        </div>
+        <div class="key">
+          <span><em></em>Interior door</span><span><em></em>Entrance</span><span id="route-key" hidden><em></em>Walking route</span>
+        </div>
+        <div id="map-legend" hidden>
+          <div class="row"><strong id="map-name"></strong><span id="map-max"></span></div>
+          <div id="color-scale"></div>
+        </div>
+        <div class="zoom" role="group" aria-label="Zoom controls">
+          <button class="square" id="minus" aria-label="Zoom out"><i data-icon="minus"></i></button>
+          <button id="percent" title="Reset view">100%</button>
+          <button class="square" id="plus" aria-label="Zoom in"><i data-icon="plus"></i></button>
+          <b></b>
+          <button class="square" id="fit" aria-label="Fit plan to view" title="Fit plan to view (F)"><i data-icon="fit"></i></button>
+        </div>
+      </footer>
+      <div id="map-tools" class="float">
+        <button id="maps" aria-label="Layers" aria-expanded="false" aria-controls="map-menu" title="View layers"><i data-icon="layers"></i><span>Layers</span><i data-icon="down"></i></button>
         <b></b>
-        <button class="square" id="fit" aria-label="Fit plan to view" title="Fit plan to view (F)"><i data-icon="fit"></i></button>
-      </div>
-      <div class="key">
-        <span><em></em>Interior door</span><span><em></em>Entrance</span><span id="route-key" hidden><em></em>Walking route</span>
-      </div>
-      <div id="map-legend" hidden>
-        <div class="row"><strong id="map-name"></strong><span id="map-max"></span></div>
-        <div id="color-scale"></div>
-      </div>
-      <div id="map-tools">
-        <button id="maps" aria-label="Maps" aria-expanded="false" aria-controls="map-menu" title="Visualization maps"><i data-icon="layers"></i><span>Maps</span><i data-icon="up"></i></button>
+        <button id="focus" class="square" aria-label="Hide inspector" title="Hide inspector" aria-pressed="false"><i data-icon="panel"></i></button>
         <div id="map-menu" hidden>
-          <div class="row"><h2>Maps</h2><button class="square" id="close-maps" aria-label="Close maps"><i data-icon="x"></i></button></div>
-          <button data-map="none" aria-pressed="true"><i data-icon="plan"></i>Floor plan</button>
-          <button data-map="heat" aria-pressed="false"><em></em>Traffic heatmap</button>
-          <button data-map="gradient" aria-pressed="false"><em></em>Entrance gradient</button>
-          <button data-map="detour" aria-pressed="false"><em></em>Detour map</button>
+          <div class="row"><h2>Layers</h2><button class="square" id="close-maps" aria-label="Close layers"><i data-icon="x"></i></button></div>
+          <section id="display" aria-label="View options">
+            <label><i data-icon="tag"></i>Room labels<input type="checkbox" role="switch" id="labels" checked></label>
+            <label><i data-icon="sofa"></i>Furniture<input type="checkbox" role="switch" id="furniture" checked></label>
+            <label><i data-icon="ruler"></i>Dimensions<input type="checkbox" role="switch" id="dimensions" checked></label>
+            <label><i data-icon="route"></i>Walking routes<input type="checkbox" role="switch" id="routes"></label>
+            <label><i data-icon="dots"></i>Sample points<input type="checkbox" role="switch" id="points"></label>
+            <label><i data-icon="mesh"></i>Navigation mesh<input type="checkbox" role="switch" id="mesh"></label>
+          </section>
           <p id="map-note"></p>
           <div id="map-settings" hidden>
             <label class="row" for="map-opacity">Opacity <span id="opacity-number">77%</span></label>
@@ -112,22 +136,26 @@
     <aside>
       <div id="panel" class="edit-only">
         <section class="overview">
-          <div class="row"><h2>Floor plan</h2>
-            <div class="plan-links">
-              <button class="link" data-action="gallery" aria-haspopup="dialog"><i data-icon="gallery"></i>Examples</button>
-              <button class="link" data-action="new"><i data-icon="plus"></i>New plan</button>
+          <div class="row panel-heading">
+            <h1>Optimization</h1>
+            <button class="square" id="info" aria-label="About door optimization" title="How scoring works"><i data-icon="info"></i></button>
+          </div>
+          <div id="baseline" class="score-card" hidden>
+            <div class="score-top">
+              <div><span>Flow score</span><strong id="base-score">–</strong></div>
+              <div id="distribution" title="Distribution of sampled trip lengths"></div>
+            </div>
+            <div class="score-details">
+              <div><span><i data-icon="route"></i>Avg. walk</span><strong id="base-walk">–</strong></div>
+              <div><span><i data-icon="enter"></i>Entry access</span><strong id="base-access">–</strong></div>
             </div>
           </div>
-          <div class="stats">
-            <div><strong id="rooms">–</strong>Rooms</div>
-            <div><strong id="doors">–</strong>Doors</div>
-            <div><strong id="area">–</strong>Total area</div>
-          </div>
+          <div id="issue" hidden><i data-icon="plan"></i><p></p><button type="button" class="link" id="connect">Connect rooms automatically</button></div>
         </section>
         <section id="selection" hidden></section>
         <section id="settings">
           <div class="row">
-            <h2>Optimization <button id="info" aria-label="About door optimization"><i data-icon="info"></i></button></h2>
+            <h2>Parameters</h2>
             <button type="button" id="defaults" class="link" title="Restore default parameters"><i data-icon="rotate"></i>Reset</button>
           </div>
           <form id="options">
@@ -142,7 +170,7 @@
             <div class="control">
               <div class="row"><label for="temperature">Temperature</label><input type="number" name="temperature" id="temperature" min="0.0001" max="1" step="any" value="0.01" aria-describedby="temp-hint" required></div>
               <input type="range" aria-label="Temperature slider" data-input="temperature" min="-4" max="0" step="0.01" value="-2">
-              <small id="temp-hint">Higher values allow more moves to a worse score.</small>
+              <small id="temp-hint">Higher values favor exploration.</small>
             </div>
             <details id="advanced">
               <summary><i data-icon="sliders"></i>Advanced settings<i data-icon="down"></i></summary>
@@ -171,43 +199,38 @@
                 <div class="row"><span>Step size</span><output id="size-preview"></output></div>
               </div>
             </details>
-            <div id="issue" hidden><p></p><button type="button" class="link" id="connect">Connect rooms automatically</button></div>
-            <button class="primary" id="run" disabled><i data-icon="stars"></i>Optimize doors</button>
           </form>
         </section>
+        <div class="run-bar">
+          <button class="primary" id="run" type="submit" form="options" aria-label="Optimize doors" aria-keyshortcuts="Control+Enter Meta+Enter" disabled><i data-icon="play"></i>Optimize doors<kbd id="run-key">Ctrl ↵</kbd></button>
+        </div>
       </div>
       <section id="playback" hidden>
-        <div class="row"><h2>Door optimization</h2><span id="play-status"></span></div>
-        <p>Watch each trial, including rejected moves. The entrance stays fixed.</p>
-        <div class="scores">
+        <div class="row panel-heading"><h1>Door search</h1><span id="play-status"></span></div>
+        <div class="scores score-card">
           <div><span>Trial score</span><strong id="trial-score">–</strong></div>
           <div><span>Best score</span><strong id="best-score">–</strong></div>
         </div>
-        <div class="row"><span id="decision"></span><span id="step"></span></div>
+        <div class="row progress-label"><span id="decision"></span><span id="step"></span></div>
+        <h2>Score history</h2>
         <svg viewBox="0 0 300 126" role="img" aria-label="Trial and best scores by iteration" id="trace" preserveAspectRatio="none">
-          <path d="M0 8H300 M0 63H300 M0 118H300" stroke="#dedee9" stroke-dasharray="4 3"/>
-          <polyline id="trial-line" stroke="#b4bacb" fill="none" stroke-width="1.5"/>
-          <polyline id="best-line" stroke="#6944ed" fill="none" stroke-width="2.5"/>
-          <circle id="best-dot" r="4" fill="#6944ed"/>
+          <path d="M0 8H300 M0 63H300 M0 118H300" stroke="#d6ded6" stroke-dasharray="4 3"/>
+          <polyline id="trial-line" stroke="#adb9af" fill="none" stroke-width="1.5"/>
+          <polyline id="best-line" stroke="#29744e" fill="none" stroke-width="2.5"/>
+          <circle id="best-dot" r="4" fill="#29744e"/>
         </svg>
         <div class="row"><span>Start</span><span id="chart-end"></span></div>
         <div class="schedule">
           <div class="row"><span>Temperature</span><strong id="live-temp"></strong></div>
           <div class="row"><span>Step size</span><strong id="live-size"></strong></div>
         </div>
-        <button class="primary" id="show-best" disabled><i data-icon="compare"></i>Compare best plan</button>
-        <button class="outline" id="stop-run">Cancel run</button>
+        <p>Playback includes rejected moves. Choose Live to follow the newest trial.</p>
+        <div class="run-bar">
+          <button class="primary" id="show-best" disabled><i data-icon="compare"></i>Compare best plan</button>
+          <button class="outline" id="stop-run">Cancel run</button>
+        </div>
       </section>
       <section id="results" hidden></section>
-      <section id="display">
-        <h2>View options</h2>
-        <label><i data-icon="tag"></i>Room labels<input type="checkbox" role="switch" id="labels" checked></label>
-        <label><i data-icon="sofa"></i>Furniture<input type="checkbox" role="switch" id="furniture" checked></label>
-        <label><i data-icon="ruler"></i>Dimensions<input type="checkbox" role="switch" id="dimensions" checked></label>
-        <label><i data-icon="route"></i>Walking routes<input type="checkbox" role="switch" id="routes"></label>
-        <label><i data-icon="dots"></i>Sample points<input type="checkbox" role="switch" id="points"></label>
-        <label><i data-icon="mesh"></i>Navigation mesh<input type="checkbox" role="switch" id="mesh"></label>
-      </section>
     </aside>
   </main>
   <dialog id="modal" aria-labelledby="modal-heading"></dialog>

@@ -6,7 +6,7 @@ import {examples, suggestedView} from '../studio/examples.js';
 import {blank} from '../studio/house.js';
 import {clearEntry, doorTransform, drawing, obj, openingAt, partition, projection, roomAt} from '../studio/plan.js';
 import {Playhead} from '../studio/playback.js';
-import {csv, readSearch, results} from '../studio/search.js';
+import {csv, readSearch, results, tripHistogram} from '../studio/search.js';
 import {compact, fromSlider, toSlider, lastTrial} from '../studio/tuning.js';
 
 const plan = blank('West & East', 10, 6);
@@ -153,6 +153,14 @@ test('schedule preview uses the last actual trial, not the next step', () => {
   assert.equal(last.temperature,.01*.99**199);
   assert.equal(last.sigma,.05);
   assert.equal(compact(.00000052),'5.20e-7');
+});
+
+test('score panel counts every sampled walk, including bends and the longest trip', () => {
+  const chart = tripHistogram([[[0,0],[3,0],[3,4]],[[1,1],[1,2]],[[1,2],[1,1]]]);
+  assert.match(chart,/3 walking trips up to 7 meters/);
+  assert.match(chart,/7\.0 m: 1 trip</);
+  assert.equal([...chart.matchAll(/: (\d+) trips?</g)].reduce((sum,m) => sum + Number(m[1]),0),3);
+  assert.equal(tripHistogram([]),'');
 });
 
 test('comparison and CSV preserve the parameters of the completed run', () => {

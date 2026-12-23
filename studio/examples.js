@@ -45,7 +45,7 @@ async function preview(example) {
 }
 
 export function showExamples(dialog,open) {
-  dialog('Example plans',`<p>Choose a plan to edit, or play a demo with your current settings. Undo restores your previous plan.</p>
+  dialog('Example plans',`<p>Open a plan to edit it or play a demo with your current settings. Undo restores your previous plan.</p>
     <div id="example-grid">${examples.map(() => '<article aria-busy="true">Loading preview…</article>').join('')}</div>`);
   const grid = document.getElementById('example-grid');
   grid.parentElement.scrollTop = 0;
@@ -58,7 +58,7 @@ export function showExamples(dialog,open) {
       const {plan,svg,counts} = await previews.get(id);
       if (!grid.isConnected) return;
       card.innerHTML = `<button class="open-example" aria-label="Open ${escape(name)}">
-          <span class="example-image" aria-hidden="true">${svg}</span>
+          <span class="example-image" aria-hidden="true">${svg}<span>${icon('edit')}Open plan</span></span>
           <strong>${escape(name)}</strong><span class="example-hint">${escape(hint)}</span>
         </button>
         <div class="row"><span>${counts}</span><button class="link demo" aria-label="Play ${escape(name)} demo">${icon('play')}Play demo</button></div>`;

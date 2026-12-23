@@ -1,7 +1,7 @@
 import {icon, renderIcons} from './icons.js';
 import {blank, maple} from './house.js';
 import {clamp, clearEntry, dragOpening, drawing, escape, highlight, nearest, obj, openingAt, partition, projection, roomAt} from './plan.js';
-import {request, results, csv} from './search.js';
+import {request, results, csv, tripHistogram} from './search.js';
 import {Playback} from './playback.js';
 import {setupTuning} from './tuning.js';
 import {MapLayers} from './maps.js';
@@ -15,6 +15,18 @@ const host = $('drawing'), modal = $('modal'), form = $('options');
 const undo = [], redo = [];
 const camera = {zoom:1, pan:[0,0]};
 const maps = new MapLayers(draw);
+if (/Mac|iPhone|iPad/.test(navigator.platform)) $('run-key').textContent = '⌘ ↵';
+
+function focusCanvas(enabled) {
+  document.body.classList.toggle('focused',enabled);
+  $('focus').setAttribute('aria-pressed',enabled);
+  $('focus').title = enabled ? 'Show inspector' : 'Hide inspector';
+  $('focus').setAttribute('aria-label',$('focus').title);
+  $('map-menu').hidden = true;
+  $('maps').setAttribute('aria-expanded',false);
+}
+$('focus').onclick = () => focusCanvas(!document.body.classList.contains('focused'));
+matchMedia('(max-width: 900px)').addEventListener('change',() => focusCanvas(false));
 let current, comparison, player, comparing = false, busy = false;
 let tool = 'select', selection, gesture, vertical = true, toastTimer;
 
@@ -115,8 +127,21 @@ function save() {
   catch { notify('Browser storage unavailable. Export JSON to save your edits.'); }
 }
 
+function updateBaseline() {
+  const {metrics,traffic} = current;
+  $('baseline').hidden = !metrics;
+  if (!metrics) return;
+  $('base-score').textContent = metrics.score.toFixed(3);
+  $('base-walk').textContent = `${metrics.walk.toFixed(2)} m`;
+  $('base-access').textContent = `${metrics.access.toFixed(2)} m`;
+  $('distribution').innerHTML = tripHistogram(traffic);
+}
+
 function render() {
   const {rooms,plan,message} = current;
+  updateBaseline();
+  $('room-unit').textContent = rooms.length===1 ? 'room' : 'rooms';
+  $('door-unit').textContent = plan.doors.length===1 ? 'door' : 'doors';
   $('name').textContent = plan.name;
   $('rooms').textContent = rooms.length;
   $('doors').textContent = plan.doors.length;
@@ -133,7 +158,7 @@ function render() {
   document.body.classList.toggle('comparing',comparing);
   document.body.classList.toggle('playing',!!player);
   $('playback').hidden = $('transport').hidden = !player;
-  for (const id of ['project','import','export','help']) $(id).disabled = !!player;
+  for (const id of ['project','import','export','help','new-plan','examples']) $(id).disabled = !!player;
   $('compare').disabled = !!player && !player.result;
   $('results').hidden = !comparing;
   $('editor').setAttribute('aria-pressed', !comparing);
@@ -169,7 +194,7 @@ function remember(view, reset=false, layers) {
   current = view;
   setLayers(layers);
   selection = null;
-  if (reset) { setTool('select',false); resetCamera(); }
+  if (reset) { focusCanvas(false); setTool('select',false); resetCamera(); }
   save();
   render();
 }
@@ -217,6 +242,7 @@ async function refreshSamples() {
       current.routes = view.routes;
       current.traffic = view.traffic;
       current.metrics = view.metrics;
+      updateBaseline();
       draw();
     }
   } catch (e) { if (current === source) failure(e); }
@@ -230,6 +256,7 @@ function showComparison(value) {
     return;
   }
   comparing = value;
+  focusCanvas(false);
   setTool('select',false);
   resetCamera(); render();
   document.querySelector('aside').scrollTop = 0;
@@ -241,6 +268,7 @@ $('editor').onclick = () => player ? player.close(false) : showComparison(false)
 function startPlayback(replay) {
   if (busy || !current?.metrics) return;
   closeMenus();
+  focusCanvas(false);
   comparing = false;
   setTool('select',false);
   busy = true;
@@ -261,8 +289,11 @@ function startPlayback(replay) {
 }
 form.onsubmit = e => { e.preventDefault(); startPlayback(); };
 
+function toolCursor() { return tool==='pan' ? 'grab' : tool==='select' ? '' : 'crosshair'; }
+
 function setTool(next,redraw=true) {
   tool = next;
+  $('workspace').dataset.mode = tool;
   selection = null;
   gesture = null;
   for (const button of all('[data-tool]')) button.setAttribute('aria-pressed',button.dataset.tool === next);
@@ -272,10 +303,10 @@ function setTool(next,redraw=true) {
     entrance: 'Click an exterior wall to move the entrance.',
     erase: 'Click a door or an interior wall to remove it.',
   };
-  $('instruction').hidden = tool === 'select';
+  $('instruction').hidden = tool === 'select' || tool === 'pan';
   $('hint').textContent = instructions[next] || '';
   $('rotate').hidden = tool !== 'wall';
-  host.style.cursor = next === 'select' ? '' : 'crosshair';
+  host.style.cursor = toolCursor();
   if (redraw) { inspector(); draw(); }
 }
 
@@ -283,6 +314,8 @@ function inspector() {
   const panel = $('selection');
   panel.hidden = !selection;
   if (!selection) return;
+  if (document.body.classList.contains('focused')) focusCanvas(false);
+  document.querySelector('aside').scrollTop = 0;
   const close = `<button class="square" data-action="deselect" aria-label="Deselect">${icon('x')}</button>`;
   if (selection.room !== undefined) {
     const room = current.rooms.find(r => r.id === selection.room);
@@ -344,7 +377,7 @@ function preview(p) {
     if (wall) shape = highlight(wall.a,wall.b,'#d33a55');
   } else if (tool !== 'select') {
     const entry = tool === 'entrance', match = openingAt(current,p,entry);
-    if (match) shape = `<circle cx="${match.at[0]}" cy="${match.at[1]}" r=".18" fill="${entry ? '#079e88' : '#6944ed'}" stroke="white" stroke-width=".04"/>`;
+    if (match) shape = `<circle cx="${match.at[0]}" cy="${match.at[1]}" r=".18" fill="${entry ? '#00896e' : '#ec6928'}" stroke="white" stroke-width=".04"/>`;
   }
   layer.innerHTML = shape;
 }
@@ -385,14 +418,14 @@ async function place(p,index) {
 host.onpointerdown = e => {
   if (!current || (busy && !player) || gesture || !e.isPrimary || e.button > 1) return;
   const index = doorIndex(e);
-  const pan = comparing || !!player || e.button === 1;
+  const pan = comparing || !!player || tool==='pan' || e.button === 1;
   gesture = {x:e.clientX,y:e.clientY, pan:[...camera.pan], index, start:coordinates(e), onlyPan:pan};
   host.setPointerCapture(e.pointerId);
 };
 host.onpointermove = e => {
   if (!current || !e.isPrimary || (busy && !player)) return;
   if (!gesture) {
-    if (!comparing && tool !== 'select') preview(coordinates(e));
+    if (!comparing && tool !== 'select' && tool !== 'pan') preview(coordinates(e));
     return;
   }
   const g = gesture, dx = e.clientX-g.x, dy = e.clientY-g.y;
@@ -416,7 +449,7 @@ host.onpointerup = async e => {
   if (!gesture || !e.isPrimary) return;
   const g = gesture;
   gesture = null;
-  host.style.cursor = tool === 'select' ? '' : 'crosshair';
+  host.style.cursor = toolCursor();
   if (g.onlyPan) return;
   if (g.drag) {
     const applied = await edit(plan => {
@@ -435,7 +468,7 @@ host.onpointerup = async e => {
   selection = g.index !== undefined ? {door:g.index} : room && {room:room.id};
   inspector(); draw();
 };
-host.onpointercancel = () => { gesture = null; draw(); };
+host.onpointercancel = () => { gesture = null; host.style.cursor = toolCursor(); draw(); };
 host.onpointerleave = () => {
   if (gesture || !current) return;
   host.querySelector('.preview').innerHTML = '';
@@ -496,12 +529,13 @@ async function openExample(plan,layers,play) {
   if (play) form.requestSubmit();
 }
 
-$('help').onclick = () => dialog('Using FlowPortals', `<h3>Start a plan</h3><p>Select Examples beside New plan for editable layouts and animated demos, or import a file. The last plan is saved in this browser. Export JSON to keep a copy.</p>
+$('help').onclick = () => dialog('Using FlowPortals', `<h3>Start a plan</h3><p>Open Examples in the top bar for editable layouts and demos. Use New plan to start drawing, or Import to load an OBJ or JSON file. The last plan is saved in this browser. Export JSON to keep a copy.</p>
   <h3>Edit the layout</h3><p>Use Wall to divide a room. Press R to rotate the divider. Changing walls removes the example furniture. Use Door to connect rooms, or Entrance to choose a starting point on the perimeter.</p>
-  <p>With Select, click a room to rename it. Drag a door to move it or click it to change its width. Drag empty space to pan and use the wheel to zoom.</p>
-  <h3>Maps</h3><p>Use Maps at the bottom right of the plan. Heat shows relative traffic from sampled walks. Entrance gradient estimates walking distance to the entrance, and Detour shows the extra distance due to walls. Hover to inspect a location. Both sides of Compare use the same scale.</p>
+  <p>With Select, click a room to rename it. Drag a door to move it or click it to change its width. Drag empty space or choose Pan (H) to move around. Scroll to zoom.</p>
+  <h3>Maps</h3><p>Use the strip above the drawing. Heatmap shows relative traffic, Gradient estimates walking distance to the entrance, and Detour shows the extra distance due to walls. Open Layers for route lines, room labels and map opacity. Hover to inspect a location. Both sides of Compare use the same scale.</p>
   <h3>Watch &amp; compare</h3><p>Optimize doors animates the tested placements. Pause with Space, step with the arrow keys or drag the timeline. Use Compare best plan to skip playback once the search finishes. Replay the run, apply the result or return to the original. Ctrl/⌘ Z undoes edits, F fits the view and Esc exits a tool.</p>`);
-$('info').onclick = () => dialog('About optimization', `<p>FlowPortals minimizes a score combining walking distance between sampled points and access from the entrance to each door. Lower is better. One measure can increase while the overall score improves.</p>
+$('info').onclick = () => dialog('About optimization', `<p>FlowPortals minimizes a score combining average walk length and access from the entrance to each door. Lower is better. One measure can increase while the overall score improves.</p>
+  <h3>Reading the score panel</h3><p>The bars group sampled walks by distance, from shortest to longest. Hover over a bar for its trip count. Entry access is the mean walking distance from the entrance to the interior doors.</p>
   <h3>Iterations &amp; sample points</h3><p>Iterations are the number of placements tested. Sample points are joined in sequence, so 100 points make 99 trips. Increasing either setting takes longer. Walking routes show up to ten sample trips.</p>
   <h3>Temperature &amp; cooling</h3><p>Higher temperatures make the search more likely to accept a worse score while exploring. The cooling factor multiplies temperature after each trial: 0.99 reduces it by 1%, and 1 keeps it constant.</p>
   <h3>Movement &amp; seed</h3><p>Initial step size controls the spread of door movements. Step decay shrinks that spread over time. Set it to 1 to keep it fixed. Keep the seed and sample count unchanged to compare settings on the same trips.</p>
@@ -517,7 +551,7 @@ function closeMenus(except) {
 }
 const actions = {
   close:() => modal.close(), new:() => newPlan(), rename:() => newPlan(true),
-  gallery:() => showExamples(dialog,openExample),
+  gallery:() => showExamples(dialog,openExample), help:() => $('help').click(),
   browse:() => { modal.close(); $('file').click(); },
   run:() => { modal.close(); form.requestSubmit(); },
   replay:() => startPlayback(comparison),
@@ -553,7 +587,15 @@ window.addEventListener('keydown', e => {
     }
     return;
   }
-  if (busy || modal.open || !current || e.target.matches('input')) return;
+  if (busy || modal.open || !current) return;
+  if (!comparing && e.key==='Enter' && (e.metaKey || e.ctrlKey)) {
+    e.preventDefault();
+    focusCanvas(false);
+    form.requestSubmit();
+    return;
+  }
+  if (e.target.matches('input,select')) return;
+  if (e.key==='Escape' && document.body.classList.contains('focused')) focusCanvas(false);
   const key = e.key.toLowerCase();
   if (e.metaKey || e.ctrlKey) {
     if (key === 'z') { e.preventDefault(); $(e.shiftKey ? 'redo' : 'undo').click(); }
@@ -561,7 +603,7 @@ window.addEventListener('keydown', e => {
   }
   if (key === 'f') fit();
   if (comparing) return;
-  const tools = {v:'select',w:'wall',d:'door',e:'entrance',x:'erase',escape:'select'};
+  const tools = {v:'select',h:'pan',w:'wall',d:'door',e:'entrance',x:'erase',escape:'select'};
   if (tools[key]) setTool(tools[key]);
   if (key === 'r' && tool === 'wall') $('rotate').click();
   if (key === 'delete' && Number.isInteger(selection?.door)) removeDoor(selection.door);

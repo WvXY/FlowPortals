@@ -56,15 +56,16 @@ Open [FlowPortals](http://127.0.0.1:8765/) in a browser. No frontend build,
 external services or additional packages are required. Choose another port with
 `--port 8766`, or stop the server with Ctrl+C.
 
-1. Select **Examples** beside **New plan** to try an editable layout or watch
+1. Select **Examples** in the top bar to try an editable layout or watch
    a demo. For a blank layout, choose **New plan**. Enter the outer dimensions
    in meters, then click inside a room with **Wall** to split it. **Rotate** (`R`)
    changes direction.
    Splits add connecting doors. **Erase** removes an interior wall or door.
 2. With **Select**, drag doors along walls, click a door to edit its width or
    click a room to rename it. **Entrance** moves the fixed entry to a perimeter
-   wall. Drag the background to pan; use the wheel to zoom or `F` to fit.
-3. Choose **Optimize doors** to watch each trial on the plan. Pause with `Space`,
+   wall. Drag the background or use **Pan** (`H`); scroll to zoom or press `F`
+   to fit. On desktop, the panel icon next to **Layers** hides the inspector.
+3. Choose **Optimize doors** (`Ctrl`/`⌘` + `Enter`) to watch each trial. Pause with `Space`,
    use `←` and `→` to inspect a step, drag the timeline, or change playback speed.
    Choose **Live** in the speed menu to follow the newest computed placement
    without waiting for the animation. All steps are still available in Replay.
@@ -72,9 +73,9 @@ external services or additional packages are required. Choose another port with
    shows both trial and best scores. **Walking routes** shows exact paths at
    each trial instead of interpolating between placements. Rejected moves are
    visible but never applied. At the end, the best placement is restored and
-   compared to the original on the same trips. Use **Replay optimization** to
+   compared to the original on the same trips. Use **Replay** to
    watch again without rerunning. **Apply optimized plan** accepts the changes;
-   **Back to editor** keeps the original. Undo works for applied results and imports.
+   **Editor** keeps the original. Undo works for applied results and imports.
 4. The last edited plan stays in this browser. **Export → JSON** saves an
    editable copy, including door locations. SVG saves a drawing, OBJ saves
    wall geometry only, and the comparison view also offers CSV metrics.
@@ -100,9 +101,9 @@ and the three original benchmark plans.
 
 ### Visualize walking patterns
 
-Open **Maps** in the lower right of the plan. Select a layer, reopen the menu
-to change opacity or direction arrows, and hover over a location to inspect it.
-Choose **Floor plan** to hide the map. Both panes in **Compare** use the same
+Choose **Heatmap**, **Gradient**, or **Detour** above the plan. Open **Layers**
+to change opacity, direction arrows, labels or furniture. Hover over a location
+to inspect it. Choose **Plan** to hide the map. Both panes in **Compare** use the same
 color scale, and SVG export includes the selected overlay and legend.
 
 | Layer | What it shows |
@@ -113,7 +114,7 @@ color scale, and SVG export includes the selected overlay and legend.
 
 Heatmaps use all consecutive trips in Editor and Compare. Playback previews
 up to 10 representative trips per trial. Maps update on exact placements, not
-interpolated door positions. **View options** can also show sample points and
+interpolated door positions. **Layers** can also show sample points and
 the base triangulation. The distance layers use an eight-neighbor grid with
 128 cells along the longer side and a one-cell minimum display opening. Narrow
 passages may be approximate; outside or unreachable cells are left uncolored.
@@ -121,7 +122,9 @@ These display estimates do not replace the optimizer's navmesh scores.
 
 ### Tune a search
 
-Use the sliders or type exact numbers in **Optimization**. **Reset** restores
+The inspector shows the current flow score, distribution of sampled trip
+lengths, mean walking distance and mean entry access distance. Use the
+sliders or type exact numbers under **Parameters**. **Reset** restores
 all defaults. The browser remembers the last valid settings. Changes apply to
 the next run, not to a run already playing.
 

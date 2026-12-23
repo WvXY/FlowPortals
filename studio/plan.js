@@ -1,4 +1,4 @@
-import {furniture, windows} from './house.js';
+import {finishes, furniture, windows} from './house.js';
 
 export const escape = value => String(value).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 export const distance = (a,b) => Math.hypot(a[0]-b[0], a[1]-b[1]);
@@ -76,20 +76,20 @@ export function roomAt(view, p) {
 
 const segment = (a,b,color,width,attrs='') => `<path d="M${a}L${b}" stroke="${color}" stroke-width="${width}" ${attrs}/>`;
 const dot = (p,r,color) => `<circle cx="${p[0]}" cy="${p[1]}" r="${r}" fill="${color}"/>`;
-export const highlight = (a,b,color='#724aed',size=.13) => segment(a,b,color,size,'stroke-linecap="round" opacity=".78"');
-const violet = '#7147f1', teal = '#079e88';
+export const highlight = (a,b,color='#e96627',size=.13) => segment(a,b,color,size,'stroke-linecap="round" opacity=".78"');
+const orange = '#ec6928', teal = '#00896e';
 
 function dimension(x,y,len,angle,unit) {
   const w = len / unit, h = 30;
-  return `<g transform="translate(${x} ${y}) rotate(${angle}) scale(${unit})" stroke="#979eb1" stroke-width="1">
+  return `<g transform="translate(${x} ${y}) rotate(${angle}) scale(${unit})" stroke="#8d9991" stroke-width="1">
     <path fill="none" d="M0 -10V-39 M${w} -10V-39 M-5 -${h}H${w+5} M-4 -26l8 -8M${w-4} -26l8 -8"/>
-    <text x="${w/2}" y="-26" font-size="12.5" font-weight="500" fill="#686e82" paint-order="stroke" stroke="#f8f9fc" stroke-width="9" stroke-linejoin="round">${len.toFixed(2)} m</text></g>`;
+    <text x="${w/2}" y="-26" font-size="12.5" font-weight="500" fill="#59635c" paint-order="stroke" stroke="#f2f4f1" stroke-width="9" stroke-linejoin="round">${len.toFixed(2)} m</text></g>`;
 }
 
 function swing(width, hinge, direction, color, thick, selected) {
   const r = width / 2;
   return `<g transform="scale(${-hinge} ${direction})" stroke="${color}">
-    <path d="M${-r} 0h${width} A${width} ${width} 0 0 1 ${-r} ${width} Z" stroke-width="${thick*.17}" fill="${color}" fill-opacity="${selected ? .22 : .075}"/>
+    <path d="M${-r} 0h${width} A${width} ${width} 0 0 1 ${-r} ${width} Z" stroke-width="${thick*.22}" fill="${color}" fill-opacity="${selected ? .29 : .115}"/>
     <path d="M${-r} 0v${width}" stroke-linecap="round" stroke-width="${thick*.53}"/>
     <path d="M${-r} 0h${width}" opacity=".38" stroke-width="${thick*.4}"/>
     <path d="M${-r} ${-thick*.68}v${thick*1.36}M${r} ${-thick*.68}v${thick*1.36}" stroke-width="${thick*.54}"/>
@@ -103,7 +103,7 @@ function opening(view, door, index, thick, selected, unit, thumbnail=false) {
   const width = entry ? Math.min(1, length(wall)*.70) : door.width;
   const angle = wallAngle(wall);
   const direction = entry ? Math.sign(wall.inward[1]*(wall.b[0]-wall.a[0]) - wall.inward[0]*(wall.b[1]-wall.a[1])) : door.swing;
-  const color = entry ? teal : violet;
+  const color = entry ? teal : orange;
   let graphic = `<g transform="translate(${at}) rotate(${angle})">
     ${segment([-width/2,0],[width/2,0],'white',thick*2.1)}
     ${swing(width,door.hinge ?? 1,direction,color,thick,selected)}
@@ -123,8 +123,8 @@ function opening(view, door, index, thick, selected, unit, thumbnail=false) {
 function label(room, font) {
   const [x,y] = room.at;
   return `<g transform="translate(${x} ${y})" font-size="${font}" paint-order="stroke" stroke="white" stroke-opacity=".91" stroke-width="${font*.26}" stroke-linejoin="round">
-    <text fill="#272b3a" font-weight="600" y="${-font*.1}">${escape(room.name)}</text>
-    <text fill="#73798b" font-size="${font*.85}" y="${font*1.23}">${room.area.toFixed(1)} m²</text>
+    <text fill="#242c28" font-weight="600" y="${-font*.1}">${escape(room.name)}</text>
+    <text fill="#626e66" font-size="${font*.85}" y="${font*1.23}">${room.area.toFixed(1)} m²</text>
   </g>`;
 }
 
@@ -136,7 +136,7 @@ export function bounds(view) {
 }
 
 function routeLines(routes,unit) {
-  return routes.map(route => `<polyline points="${route.join(' ')}" stroke="#e37d15" stroke-width="${unit*1.8}" stroke-dasharray="${unit*5} ${unit*4}" stroke-linejoin="round" fill="none"/>${dot(route[0],unit*3,'#e37d15')}${dot(route.at(-1),unit*3,'#e37d15')}`).join('');
+  return routes.map(route => `<polyline points="${route.join(' ')}" stroke="#3164ed" stroke-width="${unit*1.8}" stroke-dasharray="${unit*5} ${unit*4}" stroke-linejoin="round" fill="none"/>${dot(route[0],unit*3,'#3164ed')}${dot(route.at(-1),unit*3,'#3164ed')}`).join('');
 }
 
 // Reuse the plan, furniture and door symbols throughout playback. Never slide
@@ -168,14 +168,14 @@ export function moveDoors(host, view, frame, next, fraction, showRoutes) {
 export function projection(view, width, height, options) {
   const {x,y,w,h} = bounds(view);
   const {compare, zoom, pan} = options;
-  const small = width < 600, compact = height < 720, mobile = width < 450;
-  const padX = options.thumbnail ? 42 : mobile ? 71 : small ? 88 : 122;
-  const padY = options.thumbnail ? 42 : compare ? (height < 440 ? 150 : 180) : compact ? (mobile ? 191 : 209) : 225;
-  const footer = options.mapped && width<=640 && !compare && !options.thumbnail ? 45 : 0;
-  const fit = Math.max(.01,Math.min((width-padX)/w,(height-padY-footer)/h));
+  // Drawing tools and the timeline sit outside the viewport. Reserve space
+  // here only for dimensions, the entrance and comparison captions.
+  const padX = options.thumbnail ? 42 : width<450 ? 74 : width<660 ? 92 : 112;
+  const padY = options.thumbnail ? 42 : compare ? 143 : height<400 ? 88 : 104;
+  const fit = Math.max(.01,Math.min((width-padX)/w,(height-padY)/h));
   const scale = fit*zoom, unit = 1/fit;
   const tx = width/2 - (x+w/2)*scale + pan[0] + (options.dimensions ? 10 : 0);
-  const ty = (height-footer)/2 - (y+h/2)*scale + pan[1] + (compare || options.thumbnail ? 0 : 6);
+  const ty = height/2 - (y+h/2)*scale + pan[1] + (compare ? 23 : 0);
   return {x,y,w,h,fit,unit,transform:`translate(${tx} ${ty}) scale(${scale})`};
 }
 
@@ -196,10 +196,10 @@ export function drawing(view, width, height, options) {
   const font = unit * clamp(fit*.29, mobile ? 9 : small ? 11 : 12, 16);
   const surfaces = view.rooms.map(r => {
     const d = r.triangles.map(t => `M${t.join('L')}Z`).join('');
-    const fill = selection?.room === r.id ? '#f3f0ff' : '#fff';
+    const fill = selection?.room === r.id ? '#e6f8d0' : '#fff';
     return `<path data-room="${r.id}" d="${d}" fill="${fill}" stroke="${fill}" stroke-width="${unit*.9}"/>`;
   });
-  const lines = view.walls.map(wall => segment(wall.a,wall.b,'#343948',thick*(wall.inward ? 1.52 : 1),'stroke-linecap="square"'));
+  const lines = view.walls.map(wall => segment(wall.a,wall.b,'#303633',thick*(wall.inward ? 1.52 : 1),'stroke-linecap="square"'));
   const routes = options.routes && !drag ? routeLines(view.routes,unit) : '';
   const door = (spec,index) => opening(view,drag?.door===index ? {...spec,at:drag.at} : spec,index,thick,selection?.door===index,unit,options.thumbnail);
   const showFurniture = plan.furnished && options.furniture;
@@ -208,7 +208,8 @@ export function drawing(view, width, height, options) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" text-anchor="middle" font-family="Inter,Roboto,Arial,sans-serif" role="img" aria-label="${escape(plan.name)} floor plan">
     <g class="world" data-unit="${unit}" data-thick="${thick}" transform="${transform}">
       ${options.dimensions ? dimension(x,y,w,0,unit)+dimension(x,y+h,h,-90,unit) : ''}
-      ${surfaces.join('')}
+      <g class="floor-surfaces">${surfaces.join('')}</g>
+      ${plan.furnished && !options.mapped && !options.thumbnail ? finishes : ''}
       <g class="field-layer" pointer-events="none">${options.layer || ''}</g>
       ${showFurniture ? `<g opacity="${options.mapped ? .32 : 1}">${furniture}</g>` : ''}
       <g pointer-events="none">${mesh}<g stroke="white" stroke-width="${unit*.9}">${points}</g></g>
