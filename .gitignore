@@ -163,3 +163,10 @@ cython_debug/
 .idea/
 
 PythonCDT/
+
+# Local Cloudflare development
+.wrangler/
+.dev.vars
+.dev.vars.*
+.env.*
+node_modules/

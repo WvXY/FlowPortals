@@ -1,14 +1,6 @@
 import {icon} from './icons.js';
-
-export async function request(path, data, signal) {
-  const response = await fetch(`/api/${path}`, {
-    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data), signal,
-  });
-  if (response.ok && path === 'optimize') return response;
-  const value = await response.json();
-  if (value.error) throw new Error(value.error);
-  return value;
-}
+import {request} from './backend.js';
+export {request};
 
 export async function runSearch(plan, settings, signal, update) {
   const response = await request('optimize',{plan,settings},signal);
@@ -42,7 +34,7 @@ export async function readSearch(body, settings, update) {
         after = record.result;
         continue;
       } else {
-        if (record.step !== frames.length || !record.positions) throw new Error('Invalid playback data. Restart the FlowPortals server and try again.');
+        if (record.step !== frames.length || !record.positions) throw new Error('Invalid playback data. Reload FlowPortals and try again.');
         frames.push(record);
       }
       update(frames.at(-1));

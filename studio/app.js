@@ -46,7 +46,7 @@ function dialog(title, body) {
 function failure(error) {
   if (error.name === 'AbortError') return;
   if (modal.open) modal.close();
-  const message = error instanceof TypeError ? 'Could not reach the local editor. Check that the FlowPortals server is running.' : error.message;
+  const message = error instanceof TypeError ? 'Could not reach FlowPortals. Check your connection and try again.' : error.message;
   dialog('Cannot complete that action', `<p>${escape(message)}</p><button class="wide outline" data-action="close">Close</button>`);
 }
 

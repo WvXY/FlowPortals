@@ -16,10 +16,27 @@ faster** than `f011e13`, and loss on independently sampled trips fell **2.9–12
 See [how optimization works](docs/optimization.md) and the
 [benchmark results and reproduction instructions](docs/benchmarks.md).
 
+## Browser version (TypeScript)
+
+Studio can run entirely in the browser. The TypeScript optimizer runs in a Web
+Worker and uses a WebAssembly build of the same C++ triangulation library as
+PythonCDT. Floor plans are processed on the device. No Python, Docker or server
+API is needed for this version. With Node.js 24 and npm:
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the address printed by Vite. `npm run build` creates the static `dist/`
+site; `npm run preview` serves that build locally. See [Cloudflare Pages](docs/cloudflare.md)
+for deployment, or [the editor guide](#interactive-floor-plan-editor) for usage.
+
 ## Setup
 
-Use Python 3.14. PythonCDT provides prebuilt wheels for Linux, macOS
-and Windows, so most installations need neither a compiler nor Git submodules.
+For the original Python engine, local server, experiments and plots, use Python
+3.14. PythonCDT provides prebuilt wheels for Linux, macOS and Windows, so most
+installations need neither a compiler nor Git submodules.
 
 ```bash
 git clone https://github.com/WvXY/FlowPortals.git
@@ -47,7 +64,8 @@ python -m pip install -r requirements.txt ./PythonCDT
 
 ## Interactive floor plan editor
 
-After setup, start the local website from the repository root:
+Both engines use the same editor. To use the Python engine instead of the
+browser version, start the local website from the repository root after Python setup:
 
 ```bash
 python e_studio.py
@@ -234,8 +252,11 @@ scoring rules and the interactive API, see the [optimization guide](docs/optimiz
 Run `python -m pytest -q` from the repository root. The suite covers every
 bundled floor plan, routing parity, reversible door edits, optimization and
 headless rendering. Use `MPLBACKEND=Agg` on a machine without a display.
-The editor's JavaScript geometry and export tests can also be run with
-`node --test unittest/*.test.mjs` (Node 22.7+; not needed to serve the site).
+Run `npm test` with Node.js 24 for the editor and TypeScript engine tests.
+With the Python environment active, `npm run test:parity` compares the full
+200-step search, including routes, door placements and scores, across the nine
+Studio plans. See [the web build notes](docs/cloudflare.md#maintaining-the-browser-engine)
+for instructions to regenerate the WebAssembly module and example data.
 Format Python with Black using `--line-length=80 --preview`.
 
 | Modules | Responsibility |
@@ -245,7 +266,9 @@ Format Python with Black using `--line-length=80 --preview`.
 | `s_*` | Door components, movement and reversible mesh edits |
 | `o_*` | Objectives and Metropolis-Hastings search |
 | `e_setup.py` | Shared layout, door and sample construction |
-| `e_studio.py`, `u_studio.py`, `studio/` | Local web server, editable plan model and browser UI |
+| `e_studio.py`, `u_studio.py` | Local Python server and editable plan model |
+| `studio/` | Shared editor, maps and playback |
+| `web/`, `vite.config.mjs` | TypeScript engine, browser worker and static build |
 | Other `e_*` | Experiments, benchmarking and visualization |
 | `u_dashboard.py`, `u_flow_view.py` | Interactive playback, camera, export and floor-plan rendering |
 | `u_*` | Loaders, triangulation, path search and drawing utilities |

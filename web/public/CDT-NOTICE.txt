@@ -1,0 +1,8 @@
+FlowPortals uses CDT (Constrained Delaunay Triangulation) by Artem Amirkhanov
+and contributors, distributed under the Mozilla Public License 2.0.
+
+CDT source used in cdt.wasm (unmodified, via the PythonCDT 2.1.1 submodule):
+https://github.com/artem-ogre/CDT/tree/d66c2024ea3d7f06dca22bcbea93a8d5211ef5fb
+License: CDT-LICENSE.txt, also at https://mozilla.org/MPL/2.0/
+The small binding and build script are in web/cdt.cpp and web/build-cdt.sh
+in the FlowPortals source tree: https://github.com/WvXY/FlowPortals
