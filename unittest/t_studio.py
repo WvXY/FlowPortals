@@ -187,7 +187,10 @@ def test_invalid_plan(plan):
 @pytest.mark.parametrize(
     "settings",
     [
-        {"samples": 0},
+        {"samples": 1},
+        {"samples": 1001},
+        {"cooling": 0.89},
+        {"cooling": 1.01},
         {"iterations": 1001},
         {"sigma": float("inf")},
         {"decay": -1},
@@ -234,6 +237,33 @@ def test_comparison_stream_includes_baseline_and_restored_result():
     )
     with pytest.raises(ValueError, match="Divide"):
         next(study("/api/optimize", {"plan": {"walls": BOX}}))
+
+
+@pytest.mark.parametrize(
+    "samples, cooling, decay", [(2, 1, 0.95), (1000, 0.95, 1)]
+)
+def test_custom_search_schedule(samples, cooling, decay):
+    plan = example(0)
+    options = {
+        "samples": samples,
+        "iterations": 3,
+        "temperature": 0.0001,
+        "cooling": cooling,
+        "sigma": 0.025,
+        "decay": decay,
+        "seed": 7,
+    }
+    before = prepare(plan, options)
+    *frames, final = optimize(plan, options)
+    assert len(frames) == 3
+    assert len(before["routes"]) == min(samples - 1, 10)
+    for i, frame in enumerate(frames):
+        assert frame["temperature"] == pytest.approx(0.0001 * cooling**i)
+        assert frame["sigma"] == pytest.approx(0.025 * decay**i)
+    assert final["result"]["metrics"]["score"] <= before["metrics"]["score"]
+    # Search-only controls must not change the trips used for comparison.
+    assert before == prepare(plan, {"samples": samples, "seed": 7})
+    assert before["routes"] != prepare(plan, {**options, "seed": 8})["routes"]
 
 
 def test_playback_includes_tested_doors_and_routes_even_on_rejection():

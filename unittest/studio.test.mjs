@@ -4,7 +4,8 @@ import {test} from 'node:test';
 import {blank} from '../studio/house.js';
 import {clearEntry, doorTransform, drawing, obj, openingAt, partition, roomAt} from '../studio/plan.js';
 import {Playhead} from '../studio/playback.js';
-import {readSearch} from '../studio/search.js';
+import {csv, readSearch, results} from '../studio/search.js';
+import {compact, fromSlider, toSlider, lastTrial} from '../studio/tuning.js';
 
 const plan = blank('West & East', 10, 6);
 const view = {
@@ -85,6 +86,35 @@ test('stream and replay keep rejected trials separate from the restored best', a
   assert.equal(frames[2].accepted,false);
   assert.deepEqual(frames.map(f => f.positions[0][0]),[0,1,2,1]);
   assert.equal(frames[3].restored,true);
+});
+
+test('temperature has fine adjustment across decades without changing other fields', () => {
+  for (const n of [.0001,.001,.01,.1,1]) {
+    assert.equal(fromSlider('temperature',toSlider('temperature',n)),n);
+  }
+  assert.equal(fromSlider('samples',437),437);
+  assert.equal(toSlider('cooling',.9985),.9985);
+  assert.equal(fromSlider('temperature',-2.5),.003162);
+});
+
+test('schedule preview uses the last actual trial, not the next step', () => {
+  const settings = {temperature:.01, cooling:.99, sigma:.05, decay:1};
+  assert.deepEqual(lastTrial({...settings,iterations:1}), {temperature:.01,sigma:.05});
+  const last = lastTrial({...settings,iterations:200});
+  assert.equal(last.temperature,.01*.99**199);
+  assert.equal(last.sigma,.05);
+  assert.equal(compact(.00000052),'5.20e-7');
+});
+
+test('comparison and CSV preserve the parameters of the completed run', () => {
+  const settings = {iterations:1,samples:437,temperature:.0025,cooling:.9985,sigma:.04,decay:1,seed:9};
+  const view = {metrics:{score:2,walk:5,access:6}};
+  const run = {before:view,after:view,scores:[2,2],settings};
+  const report = results(run), table = csv(run);
+  for (const [key,value] of Object.entries(settings)) {
+    assert.ok(report.includes(`<strong>${value}</strong>`));
+    assert.ok(table.split('\r\n').includes(`${key},${value}`));
+  }
 });
 
 test('doors animate along walls, not across corners', () => {

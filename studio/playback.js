@@ -1,6 +1,7 @@
 import {icon} from './icons.js';
 import {clamp, moveDoors} from './plan.js';
 import {runSearch, snapshotFrame} from './search.js';
+import {compact} from './tuning.js';
 
 const $ = id => document.getElementById(id);
 
@@ -140,6 +141,9 @@ export class Playback {
     $('step').textContent = `Iteration ${frame.step} of ${total}`;
     $('trial-score').textContent = frame.trial == null ? 'No route' : frame.trial.toFixed(4);
     $('best-score').textContent = frame.score.toFixed(4);
+    const trial = frame.restored ? this.frames[index-1] : frame;
+    $('live-temp').textContent = compact(trial.temperature ?? this.settings.temperature);
+    $('live-size').textContent = compact(trial.sigma ?? this.settings.sigma);
     $('timestamp').textContent = frame.restored ? 'Best' : `${index} / ${total}`;
     $('timeline').value = index;
     $('timeline').setAttribute('aria-valuetext',`${label}, iteration ${frame.step} of ${total}`);

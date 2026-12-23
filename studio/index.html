@@ -99,24 +99,50 @@
         </section>
         <section id="selection" hidden></section>
         <section id="settings">
-          <h2>Optimization <button id="info" aria-label="About door optimization"><i data-icon="info"></i></button></h2>
-          <p>Find door positions that shorten walking routes through your plan.</p>
+          <div class="row">
+            <h2>Optimization <button id="info" aria-label="About door optimization"><i data-icon="info"></i></button></h2>
+            <button type="button" id="defaults" class="link" title="Restore default parameters"><i data-icon="rotate"></i>Reset</button>
+          </div>
           <form id="options">
             <div class="control">
               <div class="row"><label for="iterations">Iterations</label><input type="number" name="iterations" id="iterations" min="1" max="1000" value="200" required></div>
-              <input type="range" aria-label="Iterations slider" data-input="iterations" min="10" max="1000" step="10" value="200">
+              <input type="range" aria-label="Iterations slider" data-input="iterations" min="1" max="1000" step="1" value="200">
             </div>
             <div class="control">
-              <div class="row"><label for="samples">Sample points</label><input type="number" name="samples" id="samples" min="10" max="300" value="100" required></div>
-              <input type="range" aria-label="Sample points slider" data-input="samples" min="10" max="300" step="5" value="100">
+              <div class="row"><label for="samples">Sample points <span id="trip-count"></span></label><input type="number" name="samples" id="samples" min="2" max="1000" value="100" required></div>
+              <input type="range" aria-label="Sample points slider" data-input="samples" min="2" max="1000" step="1" value="100">
+            </div>
+            <div class="control">
+              <div class="row"><label for="temperature">Temperature</label><input type="number" name="temperature" id="temperature" min="0.0001" max="1" step="any" value="0.01" aria-describedby="temp-hint" required></div>
+              <input type="range" aria-label="Temperature slider" data-input="temperature" min="-4" max="0" step="0.01" value="-2">
+              <small id="temp-hint">Higher values allow more moves to a worse score.</small>
             </div>
             <details id="advanced">
               <summary><i data-icon="sliders"></i>Advanced settings<i data-icon="down"></i></summary>
-              <label class="row">Random seed<input type="number" name="seed" min="0" max="99999" value="0" required></label>
-              <label class="row">Initial step size<input type="number" name="sigma" min="0.001" max="0.2" step="any" value="0.05" required></label>
-              <label class="row">Step decay<input type="number" name="decay" min="0.9" max="1" step="any" value="0.99" required></label>
-              <label class="row">Temperature<input type="number" name="temperature" min="0.001" max="1" step="any" value="0.01" required></label>
-              <button type="button" id="defaults" class="link">Restore defaults</button>
+              <div class="control">
+                <div class="row"><label for="cooling">Cooling factor</label><input type="number" name="cooling" id="cooling" min="0.9" max="1" value="0.99" step="any" required></div>
+                <input type="range" aria-label="Cooling factor slider" data-input="cooling" min="0.9" max="1" step="0.0001" value="0.99">
+                <small>Multiplies temperature after each trial.</small>
+              </div>
+              <div class="control">
+                <div class="row"><label for="sigma">Initial step size</label><input type="number" name="sigma" id="sigma" min="0.001" max="0.2" step="any" value="0.05" required></div>
+                <input type="range" aria-label="Initial step size slider" data-input="sigma" min="0.001" max="0.2" step="0.0005" value="0.05">
+                <small id="size-hint"></small>
+              </div>
+              <div class="control">
+                <div class="row"><label for="decay">Step decay</label><input type="number" name="decay" id="decay" min="0.9" max="1" step="any" value="0.99" required></div>
+                <input type="range" aria-label="Step decay slider" data-input="decay" min="0.9" max="1" step="0.0001" value="0.99">
+                <small>Multiplies step size after each trial.</small>
+              </div>
+              <div class="control">
+                <div class="row"><label for="seed">Random seed</label><input type="number" id="seed" name="seed" min="0" max="99999" value="0" required></div>
+                <small>Keep the same seed and sample count to repeat the same trips.</small>
+              </div>
+              <div class="schedule" id="schedule">
+                <div class="row"><strong>Search schedule</strong><span>First → last trial</span></div>
+                <div class="row"><span>Temperature</span><output id="temp-preview"></output></div>
+                <div class="row"><span>Step size</span><output id="size-preview"></output></div>
+              </div>
             </details>
             <div id="issue" hidden><p></p><button type="button" class="link" id="connect">Connect rooms automatically</button></div>
             <button class="primary" id="run" disabled><i data-icon="stars"></i>Optimize doors</button>
@@ -138,6 +164,10 @@
           <circle id="best-dot" r="4" fill="#6944ed"/>
         </svg>
         <div class="row"><span>Start</span><span id="chart-end"></span></div>
+        <div class="schedule">
+          <div class="row"><span>Temperature</span><strong id="live-temp"></strong></div>
+          <div class="row"><span>Step size</span><strong id="live-size"></strong></div>
+        </div>
         <button class="primary" id="show-best" disabled><i data-icon="compare"></i>Compare best plan</button>
         <button class="outline" id="stop-run">Cancel run</button>
       </section>

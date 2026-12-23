@@ -21,11 +21,12 @@ _MAX_DOORS = 32
 _SETTINGS = {
     # Default, minimum, maximum
     "iterations": (200, 1, 1000),
-    "samples": (100, 10, 300),
+    "samples": (100, 2, 1000),
     "seed": (0, 0, 99999),
     "sigma": (0.05, 0.001, 0.2),
     "decay": (0.99, 0.9, 1),
-    "temperature": (0.01, 0.001, 1),
+    "temperature": (0.01, 0.0001, 1),
+    "cooling": (0.99, 0.9, 1),
 }
 
 
@@ -519,6 +520,7 @@ def optimize(plan, settings=None):
         evaluate,
         options["temperature"],
         study.samples,
+        cooling=options["cooling"],
         sigma_decay=options["decay"],
         rng=system.rng,
     )
@@ -527,10 +529,13 @@ def optimize(plan, settings=None):
         raise ValueError("Check door and entrance positions before optimizing.")
     for step in range(1, options["iterations"] + 1):
         accepted_count = len(optimizer.losses)
+        temperature = optimizer.T
         optimizer.step(sigma=options["sigma"])
         yield {
             **frame,
             "step": step,
+            "temperature": temperature,
+            "sigma": options["sigma"] * optimizer.sigma_decay ** (step - 1),
             "score": optimizer.best_score,
             "accepted": len(optimizer.losses) > accepted_count,
         }

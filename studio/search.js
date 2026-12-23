@@ -56,6 +56,10 @@ export async function readSearch(body, settings, update) {
 }
 
 const fields = {score:'Flow score',walk:'Avg. walk',access:'Avg. entry access'};
+const parameters = {
+  iterations:'Iterations', samples:'Sample points', temperature:'Temperature', cooling:'Cooling factor',
+  sigma:'Initial step size', decay:'Step decay', seed:'Random seed',
+};
 function format(key,n) { return key === 'score' ? n.toFixed(3) : `${n.toFixed(2)} m`; }
 
 export function results({before,after,scores,settings}) {
@@ -68,7 +72,7 @@ export function results({before,after,scores,settings}) {
       <thead><tr><th>Metric</th><th>Original</th><th>Optimized</th></tr></thead>
       <tbody>${Object.entries(fields).map(([key,title]) => `<tr><td>${title}</td><td>${format(key,before.metrics[key])}</td><td>${format(key,after.metrics[key])}</td></tr>`).join('')}</tbody>
     </table>
-    <p>Lower is better. Both plans use the same ${settings.samples-1} trips and fixed entrance.</p>
+    <p>Lower is better. Both plans use the same ${settings.samples-1} ${settings.samples === 2 ? 'trip' : 'trips'} and fixed entrance.</p>
     <h3>Best score by iteration</h3>
     <svg class="chart" viewBox="0 0 280 110" preserveAspectRatio="none" role="img" aria-label="Best score from ${start.toFixed(3)} to ${end.toFixed(3)}">
       <path d="M0 6H280M0 53H280M0 100H280" stroke="#e1deee" stroke-dasharray="4 3"/>
@@ -76,6 +80,10 @@ export function results({before,after,scores,settings}) {
       <polyline points="${points.join(' ')}" stroke="#6845ed" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
     </svg>
     <div class="row"><span>Start · ${start.toFixed(3)}</span><span>${settings.iterations} steps · ${end.toFixed(3)}</span></div>
+    <details id="run-details">
+      <summary>${icon('sliders')}Run settings${icon('down')}</summary>
+      ${Object.entries(parameters).map(([key,title]) => `<div class="row"><span>${title}</span><strong>${settings[key]}</strong></div>`).join('')}
+    </details>
     <button class="primary" data-action="apply">${icon('check')}Apply optimized plan</button>
     <button class="outline" data-action="replay">${icon('rotate')} Replay optimization</button>
     <button class="outline" data-action="editor">${icon('back')} Back to editor</button>`;

@@ -76,6 +76,27 @@ external services or additional packages are required. Choose another port with
    editable copy, including door locations. SVG saves a drawing, OBJ saves
    wall geometry only, and the comparison view also offers CSV metrics.
 
+### Tune a search
+
+Use the sliders or type exact numbers in **Optimization**. **Reset** restores
+all defaults. The browser remembers the last valid settings. Changes apply to
+the next run, not to a run already playing.
+
+- **Iterations** (1–1,000) determines how many placements to try. **Sample
+  points** (2–1,000) generate one fewer walking trip than points. Keep the
+  sample count and **Random seed** fixed when comparing search parameters.
+- **Temperature** (0.0001–1) controls how readily the search accepts a worse
+  score. Its slider is logarithmic so small values are easy to adjust.
+- **Advanced settings** includes a **Cooling factor** for temperature, an
+  **Initial step size** for door movement, **Step decay** and **Random seed**.
+  A factor of 0.99 reduces the corresponding value by 1% after each trial;
+  1 keeps it constant. The preview shows the first and last trial values.
+- During playback, check the temperature and step size for the displayed trial.
+  In **Compare**, expand **Run settings** to review the exact inputs. These
+  are also saved in the comparison CSV.
+
+### Import formats
+
 **Import** or drag in a saved JSON plan or a flat OBJ with `v` vertices and `l`
 wall segments in XZ or XY, including a closed perimeter. OBJ units are meters;
 for the three preset cases only, the longer side is displayed as 14 m. The

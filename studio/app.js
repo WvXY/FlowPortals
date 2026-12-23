@@ -3,6 +3,7 @@ import {blank, maple} from './house.js';
 import {clamp, clearEntry, drawing, escape, highlight, nearest, obj, openingAt, partition, roomAt} from './plan.js';
 import {request, results, csv} from './search.js';
 import {Playback} from './playback.js';
+import {setupTuning} from './tuning.js';
 
 renderIcons();
 
@@ -38,23 +39,10 @@ function settings() {
   return Object.fromEntries([...new FormData(form)].map(([key,value]) => [key,Number(value)]));
 }
 
-function sliders() {
-  for (const input of all('[data-input]')) {
-    input.value = $(input.dataset.input).value;
-    input.style.setProperty('--percent', `${100*(input.value-input.min)/(input.max-input.min)}%`);
-  }
-}
-
-for (const input of all('[data-input]')) input.oninput = () => $(input.dataset.input).value = input.value;
-form.oninput = sliders;
-form.addEventListener('invalid', e => {
-  if (e.target.closest('details')) $('advanced').open = true;
-}, true);
-$('defaults').onclick = () => { form.reset(); sliders(); refreshSamples(); };
-form.onchange = e => {
-  if (['samples','seed'].includes(e.target.dataset.input || e.target.name)) refreshSamples();
-};
-sliders();
+setupTuning(form, settings, resample => {
+  comparison = null;
+  if (resample) refreshSamples();
+});
 
 function displayOptions() {
   return Object.fromEntries([...all('#display input')].map(el => [el.id,el.checked]));
@@ -183,7 +171,8 @@ async function refreshSamples() {
   comparison = null;
   try {
     const view = await request('prepare',{plan:source.plan,settings:opts});
-    if (source === current && JSON.stringify(opts) === JSON.stringify(settings())) {
+    const latest = settings();
+    if (source === current && opts.samples === latest.samples && opts.seed === latest.seed) {
       current.routes = view.routes;
       current.metrics = view.metrics;
       draw();
@@ -457,8 +446,9 @@ $('help').onclick = () => dialog('Using FlowPortals', `<h3>Start a plan</h3><p>U
   <p>With Select, click a room to rename it. Drag a door to move it or click it to change its width. Drag empty space to pan and use the wheel to zoom.</p>
   <h3>Watch &amp; compare</h3><p>Optimize doors animates the tested placements. Pause with Space, step with the arrow keys or drag the timeline. Use Compare best plan to skip playback once the search finishes. Replay the run, apply the result or return to the original. Ctrl/⌘ Z undoes edits, F fits the view and Esc exits a tool.</p>`);
 $('info').onclick = () => dialog('About optimization', `<p>FlowPortals minimizes a score combining walking distance between sampled points and access from the entrance to each door. Lower is better. One measure can increase while the overall score improves.</p>
-  <h3>Iterations &amp; sample points</h3><p>Iterations are the number of placements tested. More sample points cover more trips. Both increase run time. Walking routes show up to ten sample trips.</p>
-  <h3>Advanced settings</h3><p>The seed repeats a set of trips. Step size sets how far doors move in normalized units. Decay reduces that distance each iteration. Higher temperature lets the search accept more uphill steps.</p>
+  <h3>Iterations &amp; sample points</h3><p>Iterations are the number of placements tested. Sample points are joined in sequence, so 100 points make 99 trips. Increasing either setting takes longer. Walking routes show up to ten sample trips.</p>
+  <h3>Temperature &amp; cooling</h3><p>Higher temperatures make the search more likely to accept a worse score while exploring. The cooling factor multiplies temperature after each trial: 0.99 reduces it by 1%, and 1 keeps it constant.</p>
+  <h3>Movement &amp; seed</h3><p>Initial step size controls the spread of door movements. Step decay shrinks that spread over time. Set it to 1 to keep it fixed. Keep the seed and sample count unchanged to compare settings on the same trips.</p>
   <p>Furniture and door swings are illustrations. They don’t constrain the search or certify clearance.</p>`);
 
 const menus = {project:'plans',export:'exports'};
