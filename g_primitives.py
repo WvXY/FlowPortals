@@ -1,14 +1,30 @@
+from itertools import count
+from weakref import WeakValueDictionary
+
 import numpy as np
+
+
+class GeometryIds:
+    """Each mesh and its later edge splits share one set of local counters."""
+
+    def __init__(self):
+        self.vertices = count()
+        self.edges = count()
+        self.faces = count()
+
+
+_standalone_ids = GeometryIds()
 
 
 class _GeoBase:
     __guid = 0
-    obj_list = []
+    # Legacy lookups should not keep discarded meshes or samples alive.
+    obj_list = WeakValueDictionary()
 
     def __init__(self):
         self.guid = _GeoBase.__guid
         _GeoBase.__guid += 1
-        _GeoBase.obj_list.append(self)
+        _GeoBase.obj_list[self.guid] = self
 
     @property
     def id(self):
@@ -18,14 +34,11 @@ class _GeoBase:
     def reset_guid():
         _GeoBase.__guid = 0
 
-    def get_by_(self, xlist, id):
-        return next((x for x in xlist if x.id == id), None)
-
     def get_by_guid(self, guid):
-        return self.get_by_(self.obj_list, guid)
+        return self.obj_list.get(guid)
 
     def get_guid(self):
-        return self.__guid
+        return self.guid
 
     def _replace(self, target, old, new):
         if isinstance(target, list):  # in-place replacement
@@ -35,17 +48,9 @@ class _GeoBase:
             target.add(new)
         return False
 
-    @classmethod
-    def remove_duplicate(cls):
-        _GeoBase.obj_list = set(cls.obj_list)
-
-    @staticmethod
-    def clear():
-        pass
-
     @staticmethod
     def clear_all():
-        _GeoBase.obj_list = []
+        _GeoBase.obj_list.clear()
         _GeoBase.__guid = 0
 
     def __hash__(self):
@@ -53,9 +58,8 @@ class _GeoBase:
 
 
 class _GInfo:
-    def __init__(self):
-        self._is_visited = False
-        self._is_blocked = False
+    _is_visited = False
+    _is_blocked = False
 
     def reset_visit_status(self):
         self._is_visited = False
@@ -67,7 +71,7 @@ class _GInfo:
     @is_visited.setter
     def is_visited(self, value):
         if not isinstance(value, bool):
-            raise ValueError("Value must be boolean")
+            raise TypeError("Value must be boolean")
         self._is_visited = value
 
     def visit(self):
@@ -92,22 +96,19 @@ class _GInfo:
 
 
 class Vertex(_GeoBase, _GInfo):
-    __vid = 0
-    node_list = []
+    node_list = WeakValueDictionary()
 
-    def __init__(self, pos):
+    def __init__(self, pos, *, ids=_standalone_ids):
         super().__init__()
-        Vertex.node_list.append(self)
-
-        self.pos = np.array(pos)
+        self.ids = ids
+        self.vid = next(ids.vertices)
+        Vertex.node_list[self.vid] = self
+        self.pos = np.array(pos, dtype=float)
         self.edges = set()
-
-        self.vid = Vertex.__vid
-        Vertex.__vid += 1
 
     # position actions
     def set_pos(self, new_pos):
-        self.pos = new_pos
+        self.pos = np.array(new_pos, dtype=float)
 
     # edge actions
     def set_edges(self, edges):
@@ -145,7 +146,7 @@ class Vertex(_GeoBase, _GInfo):
 
     @property
     def faces(self):
-        return set([e.face for e in self.edges])
+        return {e.face for e in self.edges}
 
     @property
     def half_edges(self):
@@ -155,28 +156,11 @@ class Vertex(_GeoBase, _GInfo):
     def dim(self):
         return len(self.pos)
 
-    # other methods
-    def __eq__(self, other: "Vertex"):
-        return self.vid == other.vid
-        # return np.allclose(self.xy, other.xy)
-
     def __sub__(self, other):
-        if isinstance(other.pos, np.ndarray):
-            return self.pos - other.pos
-        return [self.x - other.x, self.y - other.y]
-
-    def __ne__(self, other):
-        return not self.__eq__(other)
-
-    def __hash__(self):
-        # solve TypeError: unhashable type
-        return hash(self.guid)
+        return self.pos - other.pos
 
     def is_same_id(self, other):
-        return self.vid == other.vid
-
-    # def remove_duplicate(self):
-    #     self.edges = set(self.edges)
+        return self.ids is other.ids and self.vid == other.vid
 
     @xy.setter
     def xy(self, value):
@@ -186,21 +170,21 @@ class Vertex(_GeoBase, _GInfo):
 
     @staticmethod
     def get_by_vid(nid):
-        return next((n for n in Vertex.node_list if n.vid == nid), None)
+        return Vertex.node_list.get(nid)
 
     @staticmethod
     def clear():
-        Vertex.node_list = []
-        Vertex.__vid = 0
+        Vertex.node_list.clear()
+        _standalone_ids.vertices = count()
 
 
 class Edge(_GeoBase, _GInfo):
-    __eid = 0
-    edge_list = []
+    edge_list = WeakValueDictionary()
 
     def __init__(self, origin, to, is_blocked=False):
         super().__init__()
-        Edge.edge_list.append(self)
+        self.__eid = next(origin.ids.edges)
+        Edge.edge_list[self.eid] = self
 
         # half edge with direction origin -> to
         self.ori = origin
@@ -211,11 +195,6 @@ class Edge(_GeoBase, _GInfo):
         self.prev = None
 
         self.is_blocked = is_blocked
-        self.is_visited = False
-
-        # Private
-        self.__eid = Edge.__eid
-        Edge.__eid += 1
 
     @property
     def id(self):
@@ -266,8 +245,7 @@ class Edge(_GeoBase, _GInfo):
 
     @staticmethod
     def get_by_eid(eid):
-        # return next((e for e in Edge.edge_list if e.eid == eid), None)
-        return Edge.get_by_(Edge.edge_list, eid)
+        return Edge.edge_list.get(eid)
 
     # geometry utils
     def disconnect(self):
@@ -279,33 +257,25 @@ class Edge(_GeoBase, _GInfo):
         self.twin.prev.next = self.next
         self.twin.next.prev = self.prev
 
-    def remove_duplicate(self):
-        Edge.edge_list = set(Edge.edge_list)
-
     @staticmethod
     def clear():
-        Edge.edge_list = []
-        Edge.__eid = 0
+        Edge.edge_list.clear()
+        _standalone_ids.edges = count()
 
 
 class Face(_GeoBase, _GInfo):
-    __fid = 0
-    face_list = []
+    face_list = WeakValueDictionary()
 
-    def __init__(self):
+    def __init__(self, *, ids=_standalone_ids):
         super().__init__()
-        Face.face_list.append(self)
-
+        self.__fid = next(ids.faces)
+        Face.face_list[self.fid] = self
         self.edges = []  # order matters, do not use set
-
-        # private
-        self.__fid = Face.__fid
-        Face.__fid += 1
 
     @property
     def adjs(self):
         """Get adjacent faces"""
-        return set([e.twin.face for e in self.edges if e.twin])
+        return {e.twin.face for e in self.edges if e.twin}
 
     @property
     def half_edges(self):
@@ -323,18 +293,8 @@ class Face(_GeoBase, _GInfo):
 
     @property
     def area(self):
-        area = 0
-        for i in range(len(self.verts)):
-            j = (i + 1) % 3
-            area += (
-                self.verts[i].x * self.verts[j].y
-                - self.verts[j].x * self.verts[i].y
-            )
-        return area / 2
-
-    @property
-    def half_edges(self):
-        return self.edges
+        a, b, c = self.verts
+        return ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) / 2
 
     @property
     def flipped(self):
@@ -366,8 +326,8 @@ class Face(_GeoBase, _GInfo):
 
     @property
     def center(self):
-        xys = [n.xy for n in self.verts]
-        return np.average(xys, axis=0)
+        a, b, c = self.verts
+        return (a.xy + b.xy + c.xy) / 3
 
     def get_shared_edge(self, other: "Face"):
         for e in self.half_edges:
@@ -377,7 +337,7 @@ class Face(_GeoBase, _GInfo):
 
     @staticmethod
     def get_by_fid(fid):
-        return Face.get_by_(Face.face_list, fid)
+        return Face.face_list.get(fid)
 
     def __gt__(self, other):
         return self.fid > other.fid
@@ -387,8 +347,8 @@ class Face(_GeoBase, _GInfo):
 
     @staticmethod
     def clear():
-        Face.face_list = []
-        Face.__fid = 0
+        Face.face_list.clear()
+        _standalone_ids.faces = count()
 
 
 # alias

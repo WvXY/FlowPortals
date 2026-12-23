@@ -1,6 +1,6 @@
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib import patches
+from matplotlib.collections import LineCollection, PolyCollection
 
 
 class Visualizer:
@@ -13,12 +13,12 @@ class Visualizer:
         self.fig, self.ax = plt.subplots(dpi=dpi)
 
     def set_axis(self, title=None, axis_off=False):
-        plt.axis("equal")
+        self.ax.set_aspect("equal", adjustable="box")
 
         if title:
             self.ax.set_title(title)
         if axis_off:
-            plt.axis("off")
+            self.ax.set_axis_off()
 
         return self
 
@@ -26,7 +26,7 @@ class Visualizer:
         plt.show()
 
     def save(self, path):
-        plt.savefig(path)
+        self.fig.savefig(path)
 
     def clear(self):
         self.ax.clear()
@@ -41,27 +41,41 @@ class Visualizer:
     # ----------------------------------------------------------------------#
     # Draw Functions
     def draw_point(self, point, c="r", s=60, m="o"):
-        if (
-                isinstance(point, np.ndarray)
-                or isinstance(point, list)
-                or isinstance(point, tuple)
-        ):
+        if isinstance(point, (np.ndarray, list, tuple)):
             self.ax.scatter(point[0], point[1], color=c, s=s, marker=m)
         else:
             self.ax.scatter(point.x, point.y, color=c, s=s, marker=m)
         return self
 
     def draw_mesh(self, mesh, debug_text=""):
-        for f in mesh.faces:
-            tri = [n.xy for n in f.verts]
-            self.ax.add_patch(patches.Polygon(tri, color="k", alpha=0.1))
-
-        for fe in mesh.get_block_edges():
-            ori, to = fe.ori, fe.to
-            self.ax.plot([ori.x, to.x], [ori.y, to.y], "k", lw=2)
-
-        for v in mesh.vertices:
-            plt.scatter(v.x, v.y, c="k", s=16)
+        # One artist per layer rather than one per triangle, edge and vertex.
+        triangles = [[v.xy for v in face.verts] for face in mesh.faces]
+        walls = [
+            (edge.ori.xy, edge.to.xy)
+            for edge in mesh.get_block_edges()
+            if edge.is_outer or edge.eid < edge.twin.eid
+        ]
+        self.ax.add_collection(
+            PolyCollection(
+                triangles,
+                facecolors="#eef3f6",
+                edgecolors="#c8d5dd",
+                linewidths=0.55,
+            )
+        )
+        self.ax.add_collection(
+            LineCollection(
+                walls,
+                colors="#253d4e",
+                linewidths=2,
+                capstyle="round",
+                zorder=2,
+            )
+        )
+        if mesh.vertices:
+            xs, ys = zip(*(v.xy for v in mesh.vertices))
+            self.ax.scatter(xs, ys, c="#253d4e", s=10, zorder=3)
+        self.ax.autoscale_view()
 
         if debug_text:
             self.draw_infos(
@@ -101,12 +115,16 @@ class Visualizer:
             )
         return self
 
-    def draw_door(self, door, c="k", lw=0.01):
-        a = door.new["v"][0].xy
-        b = door.new["v"][1].xy
-        self.ax.plot([a[0], b[0]], [a[1], b[1]], c="c", lw=2)
-        self.ax.scatter(a[0], a[1], c="c", s=40, marker="h")
-        self.ax.scatter(b[0], b[1], c="c", s=40, marker="h")
+    def draw_door(self, door, c="#db5c24", lw=3):
+        if not door.is_active:
+            return self
+        if not door.need_optimization:
+            edge = door.bind_edge
+            pos = edge.ori.xy + edge.get_dir() * door.e_len * door.ratio
+            self.ax.scatter(*pos, c="#1262a3", marker="s", s=60, zorder=4)
+        else:
+            a, b = door.verts
+            self.ax.plot([a.x, b.x], [a.y, b.y], color=c, lw=lw, zorder=4)
         return self
 
     def draw_connection(self, fp, c="g", lw=2):
@@ -152,47 +170,35 @@ class Visualizer:
 
     def draw_infos(self, mesh, f=False, e=False, v=False, fontsize=8):
         if f:
-            for f in mesh.faces:
-                if f is None:
-                    continue
+            for face in mesh.faces:
                 self.ax.text(
-                    f.x,
-                    f.y,
-                    str(f.fid),
-                    fontsize=fontsize,
-                    c="k",
+                    *face.center, str(face.fid), fontsize=fontsize, c="k"
                 )
-                # self.fig.scatter(f.x, f.y, c="k", s=16, marker="o")
 
         if e:
-            mesh.reset_all_visit_status(mesh.edges)
-            for f in mesh.faces:
-                if f is None:
+            for edge in mesh.edges:
+                if edge.twin and edge.twin.eid < edge.eid:
                     continue
-                for e in f.half_edges:
-                    if e is None or e.is_visited:
-                        continue
-                    self.ax.text(
-                        e.get_mid()[0],
-                        e.get_mid()[1],
-                        str(f"{e.eid}/{e.twin.eid}" if e.twin else e.eid),
-                        fontsize=fontsize - 2,
-                        horizontalalignment="center",
-                        verticalalignment="center",
-                        c="r" if e.is_blocked else "g",
-                    )
-                    e.is_visited = True
-                    if e.twin:
-                        e.twin.is_visited = True
+                label = (
+                    f"{edge.eid}/{edge.twin.eid}"
+                    if edge.twin
+                    else str(edge.eid)
+                )
+                self.ax.text(
+                    *edge.get_mid(),
+                    label,
+                    fontsize=fontsize - 2,
+                    horizontalalignment="center",
+                    verticalalignment="center",
+                    c="r" if edge.is_blocked else "g",
+                )
 
         if v:
-            for v in mesh.vertices:
-                if v is None:
-                    continue
+            for vertex in mesh.vertices:
                 self.ax.text(
-                    v.x,
-                    v.y,
-                    str(v.vid),
+                    vertex.x,
+                    vertex.y,
+                    str(vertex.vid),
                     fontsize=fontsize,
                     horizontalalignment="right",
                     verticalalignment="top",
@@ -261,10 +267,12 @@ class Visualizer:
         return self
 
     def draw_tripath(self, tripath):
-        if tripath is None: return self
+        if tripath is None:
+            return self
 
         for f in tripath:
-            if not f: continue
+            if not f:
+                continue
             self.ax.fill(
                 [n.x for n in f.verts],
                 [n.y for n in f.verts],

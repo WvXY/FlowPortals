@@ -1,14 +1,14 @@
-# Constraint Delaunay Triangulation
-# use CDT python binding
-# https://github.com/artem-ogre/PythonCDT
+"""Constrained Delaunay triangulation using PythonCDT."""
+
+from itertools import combinations
 
 import numpy as np
-
-import PythonCDT as cdt
+import pythoncdt as cdt
 
 
 class CDT:
     def __init__(self, min_dist_to_constraint_edge=0.0):
+        self._vertex_count = 0
         self.t = cdt.Triangulation(
             cdt.VertexInsertionOrder.AS_PROVIDED,
             cdt.IntersectingConstraintEdges.TRY_RESOLVE,
@@ -17,16 +17,27 @@ class CDT:
 
     # input data
     def insert_vertices(self, vertices: list | np.ndarray):
-        self.t.insert_vertices([cdt.V2d(*v) for v in vertices])
+        points = [cdt.V2d(*v) for v in vertices]
+        self.t.insert_vertices(points)
+        self._vertex_count += len(points)
 
-    def insert_edges(self, indices: list | np.ndarray = None):
-        if indices is not None:
-            ee = [cdt.Edge(ie[0], ie[1]) for ie in indices]
-        else:
-            n = len(self.t.vertices)
-            ee = [cdt.Edge(i, i + 1) for i in range(n - 1)]
-            ee.append(cdt.Edge(n - 1, 0))
-        self.t.insert_edges(ee)
+    def insert_edges(self, indices: list | np.ndarray | None = None):
+        # The native vertex list also includes a temporary super-triangle.
+        # Constraint indices must refer only to the supplied vertices.
+        n = self._vertex_count
+        if indices is None:
+            if n < 3:
+                raise ValueError("A polygon needs at least three vertices")
+            indices = [(i, (i + 1) % n) for i in range(n)]
+        edges = []
+        for start, end in indices:
+            if not (0 <= start < n and 0 <= end < n):
+                raise ValueError(
+                    f"Constraint outside vertex range: {start}, {end}"
+                )
+            if start != end:
+                edges.append(cdt.Edge(start, end))
+        self.t.insert_edges(edges)
 
     # settings
     def erase_super_triangle(self):
@@ -41,17 +52,13 @@ class CDT:
     # get data
     def get_triangles(self, to_numpy=False):
         if to_numpy:
-            return np.array(
-                [
-                    [tri.vertices[0], tri.vertices[1], tri.vertices[2]]
-                    for tri in self.t.triangles
-                ]
-            )
+            return self.t.triangles_array(copy=False)["vertices"].astype(int)
         return self.t.triangles
 
     def get_vertices(self, to_numpy=False):
         if to_numpy:
-            return np.array([[v.x, v.y] for v in self.t.vertices])
+            points = self.t.vertices_array(copy=False)
+            return np.column_stack((points["x"], points["y"]))
         return self.t.vertices
 
     def get_fixed_edges(self, to_numpy=False):
@@ -60,6 +67,13 @@ class CDT:
         return self.t.fixed_edges
 
     def get_edges(self, to_numpy=False):
+        # PythonCDT exposes fixed edges only; include unconstrained sides too.
+        edges = {
+            cdt.Edge(a, b)
+            for triangle in self.t.triangles
+            for a, b in combinations(triangle.vertices, 2)
+        }
         if to_numpy:
-            return np.array([[e.v1, e.v2] for e in self.t.edges])
-        return self.t.edges
+            pairs = [(e.v1, e.v2) for e in sorted(edges)]
+            return np.array(pairs, dtype=int).reshape(-1, 2)
+        return edges

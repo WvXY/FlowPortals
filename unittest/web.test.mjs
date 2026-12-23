@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import {examples} from '../studio/examples.js';
+import {blank, maple} from '../studio/house.js';
+import {readSearch} from '../studio/search.js';
+import {createTriangulator} from '../web/cdt.ts';
+import {study} from '../web/engine.ts';
+
+const cdt = new WebAssembly.Module(readFileSync(new URL('../web/public/cdt.wasm', import.meta.url)));
+const triangulate = createTriangulator(cdt);
+const run = (action, data) => [...study({action, data}, triangulate)];
+const prepare = (plan, connect = false) => run('prepare', {plan, connect})[0];
+
+test('the full gallery loads and optimizes locally, preserving the original floor plan', () => {
+  for (const {id, name} of examples) {
+    const settings = {seed:7, iterations:12, samples:30};
+    const [view] = id === 'house' ? run('prepare', {plan:maple(), settings}) :
+      run('example', {index:id, name, settings});
+    assert.equal(view.plan.name, name);
+    assert.equal(view.message, '');
+    const original = structuredClone(view.plan);
+    const [{before}, ...steps] = run('optimize', {plan:view.plan, settings});
+    const {result} = steps.pop();
+    assert.deepEqual(view.plan, original);
+    assert.deepEqual(before.plan.entrance, result.plan.entrance);
+    assert.equal(steps.length, settings.iterations);
+    let best = before.metrics.score;
+    for (const [i, frame] of steps.entries()) {
+      assert.equal(frame.step, i + 1);
+      assert.equal(frame.positions.length, original.doors.length);
+      assert.equal(frame.routes.length, 10);
+      if (frame.accepted) best = Math.min(best, frame.trial);
+      assert.equal(frame.score, best);
+    }
+    assert.equal(result.metrics.score, best);
+    assert.equal(result.traffic.length, settings.samples - 1);
+    assert.deepEqual(before.traffic.map(path => path[0]), result.traffic.map(path => path[0]));
+  }
+});
+
+test('wall edits split intersections, merge overlaps, reconnect and route cycles', () => {
+  const plan = blank('Partitions', 8, 5);
+  assert.match(prepare(plan).message, /Divide/);
+  plan.walls.push([[4,0],[4,5]], [[0,2],[8,2]], [[1,2],[6,2]]);
+  const connected = prepare(plan,true);
+  assert.equal(connected.walls.length,12);
+  assert.equal(connected.rooms.length,4);
+  assert.equal(connected.plan.doors.length,3);
+  assert.deepEqual(prepare(connected.plan),connected);
+  plan.doors = [[4,1],[4,3],[1,2],[6,2]].map(at => ({at}));
+  const cycle = prepare(plan);
+  assert.ok(Number.isFinite(cycle.metrics.score));
+  assert.equal(cycle.traffic.length,99);
+  plan.walls.splice(5);
+  const repaired = prepare(plan,true);
+  assert.equal(repaired.plan.doors.length,1);
+  assert.equal(repaired.rooms.length,2);
+});
+
+test('OBJ import supports XZ, XY and relative indices, with JSON round trips', () => {
+  const text = 'v 0 0 0\nv 8 0 0\nv 8 0 5\nv 0 0 5\nl 1 2 3 4 1\nv 3 0 0\nv 3 0 5\nl -2/1 -1/2';
+  const [view] = run('import',{text,name:'Loft'});
+  assert.deepEqual(run('import',{text:text.replaceAll(' 0 5',' 5 0'),name:'Loft'})[0],view);
+  assert.equal(view.rooms.length,2);
+  assert.deepEqual(prepare(JSON.parse(JSON.stringify(view.plan))),view);
+  assert.throws(() => run('import',{text:text+'\nl 0 1',name:'Loft'}), /index/);
+});
+
+test('invalid plans and settings are rejected without poisoning future edits', () => {
+  const plan = maple();
+  assert.throws(() => prepare({walls:blank('Box',8,5).walls.slice(1)}), /boundary/);
+  assert.throws(() => prepare({...plan, doors:[plan.doors[0],plan.doors[0]]}), /one door/);
+  assert.throws(() => prepare({...plan, entrance:[3,3]}), /exterior/);
+  assert.throws(() => run('example',{index:'../configs.toml'}), /gallery/);
+  for (const settings of [{iterations:0},{seed:1.1},{samples:1001},{sigma:NaN},{unknown:true}]) {
+    assert.throws(() => run('prepare',{plan, settings}));
+  }
+  assert.ok(prepare(plan).metrics.score > 0);
+});
+
+test('the browser optimizer feeds the existing streamed playback and replay format', async () => {
+  const settings = {iterations:20, samples:30, seed:2, cooling:0.98, decay:0.95};
+  const plan = maple();
+  const records = run('optimize',{plan,settings});
+  assert.deepEqual(run('optimize',{plan,settings}),records);
+  const stream = new Response(records.map(r => JSON.stringify(r)+'\n').join('')).body;
+  const seen = [];
+  const {before,after,frames} = await readSearch(stream,settings,frame => seen.push(frame));
+  assert.equal(seen.length,settings.iterations+1);
+  assert.ok(seen.some(frame => frame.accepted === false));
+  assert.ok(frames.at(-1).restored);
+  assert.ok(after.metrics.score <= before.metrics.score);
+  assert.equal(frames.at(-1).score,after.metrics.score);
+});

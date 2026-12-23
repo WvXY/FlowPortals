@@ -1,72 +1,65 @@
-import unittest
+from math import inf
+from types import SimpleNamespace
 
-import numpy as np
+import pytest
 
 from g_navmesh import NavMesh
-from g_primitives import Point
-from g_primitives import _GeoBase
+from g_primitives import Face, Point
 from u_obj_loader import UObjLoader
-from u_visualization import Visualizer
-
-should_draw = True
+from u_path_finding import a_star
 
 
-class NavmeshTest(unittest.TestCase):
-    def reset(self):
-        _GeoBase.reset_guid()
-        np.random.seed(0)
-
-    def generate_navmesh(self, file_name):
-        data = UObjLoader.load(f"/../assets/{file_name}.obj")
-        nm = NavMesh()
-        nm.from_obj_data(data)
-        return nm
-
-    def draw(self, nm, start, end, tripath, path, title):
-        vis = Visualizer()
-        vis.draw_mesh(nm).set_axis(title=f"Unittest: navmesh | {title}") \
-            .draw_point(start, c="g", s=100).draw_point(end, c="r", s=100) \
-            .draw_linepath(path, c="b", s=2).draw_tripath(tripath) \
-            .save(f"../results/unittest_navmesh-{title}.png")  # or .show()
-
-    def test_simple_path(self):
-        self.reset()
-        # logger.info("------------test_simple_path------------")
-        obj_name = "fp_wo_wall_2"
-        nm = self.generate_navmesh(obj_name)
-
-        start = Point(np.array([0.2, 0.9]))
-        end = Point(np.array([0.1, 0.2]))
-
-        tripath = nm.find_tripath(start, end)
-        path = nm.simplify(tripath, start, end)
-
-        if should_draw:
-            self.draw(nm, start, end, tripath, path, title=obj_name)
-
-        expected_res = [52, 11, 53]
-        observed_res = [p.guid for p in path]
-        self.assertEqual(expected_res, observed_res)
-
-    def test_complicated_path(self):
-        self.reset()
-        # logger.info("------------test_complicated_path--------------")
-        obj_name = "fp_wo_wall_4"
-        nm = self.generate_navmesh(obj_name)
-
-        start = Point(np.array([0.78, 0.83]))
-        end = Point(np.array([0.67, 0.8]))
-
-        tripath = nm.find_tripath(start, end)
-        path = nm.simplify(tripath, start, end)
-
-        if should_draw:
-            self.draw(nm, start, end, tripath, path, title=obj_name)
-
-        expected_res = [372, 34, 33, 28, 25, 24, 22, 21, 20, 8, 9, 13, 373]
-        observed_res = [p.guid for p in path]
-        self.assertEqual(expected_res, observed_res)
+@pytest.mark.parametrize(
+    "name,origin,destination,waypoints",
+    [
+        ("fp_wo_wall_2", [0.2, 0.9], [0.1, 0.2], [11]),
+        (
+            "fp_wo_wall_4",
+            [0.78, 0.83],
+            [0.67, 0.8],
+            [34, 33, 28, 25, 24, 22, 21, 20, 8, 9, 13],
+        ),
+    ],
+)
+def test_navmesh_paths(name, origin, destination, waypoints):
+    mesh = NavMesh()
+    mesh.from_obj_data(UObjLoader.load(f"/assets/{name}.obj"))
+    start, end = Point(origin), Point(destination)
+    path = mesh.find_path(start, end)
+    assert path[0] is start
+    assert path[-1] is end
+    assert [point.vid for point in path[1:-1]] == waypoints
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_boundary_and_degenerate_faces():
+    mesh = NavMesh()
+    mesh.gen_mesh([(0, 0), (1, 0), (0, 1), (0.5, 0)], [(0, 1, 2), (0, 3, 1)])
+    assert mesh.is_inside(Point([0.3, 0.7]))
+    assert mesh.is_inside(Point([0, 0]))
+    assert not mesh.is_inside_face(Point([0.5, 0]), mesh.get_by_fid(1))
+    assert mesh.find_path(Point([0, 0]), Point([1, 1])) is None
+
+
+def test_a_star_updates_the_priority_of_an_already_queued_face():
+    start, a, b, c, d, end = [Face() for _ in range(6)]
+    costs = {
+        (start, a): 9,
+        (start, b): 1,
+        (start, c): 3,
+        (b, a): 1,
+        (a, d): 1,
+        (c, end): 4,
+        (d, end): 1,
+    }
+    for origin, target in costs:
+        origin.edges.append(
+            SimpleNamespace(is_blocked=False, twin=SimpleNamespace(face=target))
+        )
+
+    def distance(origin, target):
+        return costs.get((origin, target), 0)
+
+    # The cheaper path through B must move A ahead of C in the queue.
+    assert a_star(start, end, distance) == ([start, b, a, d, end], 4)
+    assert a_star(start, start) == ([start], 0)
+    assert a_star(end, start, distance) == (None, inf)

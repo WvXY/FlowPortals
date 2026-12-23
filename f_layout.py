@@ -1,6 +1,6 @@
 import numpy as np
 
-from f_primitives import FVertex, FEdge, FFace, FRoom
+from f_primitives import FEdge, FFace, FRoom, FVertex
 from g_navmesh import NavMesh
 
 
@@ -8,77 +8,78 @@ class FLayout(NavMesh):
     def __init__(self):
         super().__init__()
         self.set_default_types(FVertex, FEdge, FFace)
-
-        self.clear()
         self.rooms = set()
         self.adj_m = None
 
+    def clear(self):
+        super().clear()
+        self.rooms.clear()
+        self.adj_m = None
+
+    def gen_mesh(self, nodes, faces):
+        super().gen_mesh(nodes, faces)
+        self.rooms.clear()
+        self.adj_m = None
+
     def init_rooms(self):
-        """Create rooms from faces blocked by edges"""
-
-        def visit_face(f, room):
-            if f.is_visited:
-                return
-            f.visit()
-            room.faces.add(f)
-            for fa in f.adjs:
-                if f.get_shared_edge(fa).is_blocked:
-                    continue
-                visit_face(fa, room)
-
-        self.reset_all_visit_status(self.faces)
-        self.rooms = set()
-        not_visited = self.faces.copy()
-        while not_visited:
-            room = FRoom()
-            visit_face(not_visited.pop(), room)
+        """Flood-fill connected faces without crossing constrained edges."""
+        self.rooms.clear()
+        self.adj_m = None
+        unassigned = self.faces.copy()
+        # Existing case files number the first triangle's room first, then
+        # discover the remaining rooms from the highest triangle ID down.
+        seeds = sorted(self.faces, key=lambda face: face.fid)
+        if seeds:
+            seeds.append(seeds.pop(0))
+        for seed in reversed(seeds):
+            if seed not in unassigned:
+                continue
+            room = FRoom(rid=len(self.rooms))
             self.rooms.add(room)
-            not_visited = [f for f in self.faces if not f.is_visited]
+            unassigned.remove(seed)
+            stack = [seed]
+            while stack:
+                face = stack.pop()
+                room.add_face(face)
+                for edge in face.edges:
+                    if edge.is_blocked or edge.twin is None:
+                        continue
+                    neighbor = edge.twin.face
+                    if neighbor in unassigned:
+                        unassigned.remove(neighbor)
+                        stack.append(neighbor)
         return True
 
     def set_room_connections(self):
-        assert len(self.rooms) > 0, "No rooms found"
+        if not self.rooms:
+            raise ValueError("Call init_rooms() before connecting rooms")
 
-        adj_m = np.zeros((len(self.rooms), len(self.rooms)))
+        for room in self.rooms:
+            room.adjs.clear()
+        self.adj_m = np.zeros((len(self.rooms), len(self.rooms)))
         for wall in self.get_inner_walls():
-            f1, f2 = wall.face, wall.twin.face
-            r1 = self.__find_room_from_face(f1)
-            r2 = self.__find_room_from_face(f2)
-            r1.add_adj(r2)
-            r2.add_adj(r1)
-            adj_m[r1.rid, r2.rid] = 1
-            adj_m[r2.rid, r1.rid] = 1
-        self.adj_m = adj_m
+            if wall.eid > wall.twin.eid:
+                continue  # One connection per pair of half-edges.
+            left, right = wall.face.room, wall.twin.face.room
+            if left is right:
+                continue
+            left.add_adj(right)
+            right.add_adj(left)
+            self.adj_m[left.rid, right.rid] = 1
+            self.adj_m[right.rid, left.rid] = 1
         return True
 
-    def __find_room_from_face(self, f):
-        for room in self.rooms:
-            if f in room.faces:
-                return room
-        return None
-
-    # utils
-    def clear(self):
-        """Clear all vertices, edges, faces"""
-        FFace.clear()
-        FEdge.clear()
-        FVertex.clear()
-
     def get_inner_walls(self):
-        return [e for e in self.edges if e.is_blocked and e.twin]
+        return [e for e in self.edges if e.is_inner]
 
     def get_outer_walls(self):
-        return [e for e in self.edges if e.is_blocked and not e.twin]
+        return [e for e in self.edges if e.is_blocked and e.is_outer]
 
     def get_by_rid(self, rid):
         return next((r for r in self.rooms if r.rid == rid), None)
 
-    def get_by_eid(self, eid):
-        return next((e for e in self.edges if e.eid == eid), None)
-
-    # unused
     def clean(self):
-        """Remove inactive vertices, edges, faces"""
-        self.verts = [v for v in self.verts if v.is_active]
-        self.edges = [e for e in self.edges if e.is_active]
-        self.faces = [f for f in self.faces if f.is_active]
+        """Remove inactive geometry without changing the collection types."""
+        self.verts = {v for v in self.verts if v.is_active}
+        self.edges = {e for e in self.edges if e.is_active}
+        self.faces = {f for f in self.faces if f.is_active}

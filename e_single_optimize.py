@@ -1,160 +1,35 @@
-from tqdm import tqdm
-import numpy as np
-import matplotlib.pyplot as plt
+"""Optimize a single door between the rooms of a closed-room fixture."""
 
-# Basic Primitives
-from f_layout import FLayout
-from g_primitives import Point
-
-# DOOR SYSTEM
-from s_ecs import ECS
-from s_door_system import DoorSystem
-from s_door_component import DoorComponent
-
-# Optimization
-from o_loss_func import loss_func
+from e_setup import build_layout, make_sample_points, single_door_system
+from o_loss_func import mean_path_loss
+from o_optimizer import MHOptimizer
 from u_obj_loader import UObjLoader
 from u_visualization import Visualizer
 
 
-def init_fp_vis(case_id, np_seed=0):
-    # Settings
-    np.random.seed(np_seed)
+def main(case_id=1, sample_size=200, iterations=100):
+    data = UObjLoader.load(f"/assets/fp_closed_rooms_{case_id}.obj")
+    layout = build_layout(data)
+    system = single_door_system(layout)
+    samples = make_sample_points(None, sample_size, rng=system.rng)
+    # The single-door experiment uses constant temperature.
+    optimizer = MHOptimizer(
+        layout, system, mean_path_loss, 0.01, samples, cooling=1, rng=system.rng
+    )
+    best = optimizer.run(iterations, sigma=0.05)
 
-    # Load data
-    ld = UObjLoader(".")
-    ld.load_closed_rooms_case(case_id)
-
-    fp = FLayout()
-    fp.create(ld.vertices, ld.edges, 0)
-    fp.init_rooms()
-    fp.set_room_connections()
-
-    # Visualization
     vis = Visualizer()
-    vis.draw_mesh(fp, show=False, draw_text="e")
-
-    return fp, vis
-
-
-def create_door_system(fp):
-    r0 = fp.get_by_rid(0)
-    r1 = fp.get_by_rid(1)
-
-    ecs = ECS()
-    door_system = DoorSystem(ecs, fp)
-    door_cmp = DoorComponent(r0, r1)
-    ecs.add_door_component(door_cmp)
-
-    door_system.activate_all()
-
-    return door_system
-
-
-def make_sample_points(n=300):
-    return [Point(np.random.rand(2)) for _ in range(n)]
-
-
-def f(fp, sp, batch_size=50):
-    # indices = np.random.choice(range(0, 500, 2), batch_size, replace=False)
-
-    loss = 0
-    valid_paths = 0
-    # agents = [Agent(fp) for _ in range(batch_size)]
-    # agent.init()
-    # for i in range(0, len(sp) - 1):
-    for i in range(0, len(sp), 2):
-        start = sp[i]
-        end = sp[i + 1]
-        # start = agent.prev_pos
-        # end = agent.curr_pos
-        tripath = fp.find_tripath(start, end)
-        path = fp.simplify(tripath, start, end)
+    vis.draw_mesh(layout, debug_text="e").set_axis(
+        title=f"Best score: {best:.3f}", axis_off=True
+    )
+    for start, end in zip(samples[::10], samples[1::10]):
+        path = layout.find_path(start, end)
         if path:
-            valid_paths += 1
-            loss += loss_func(path)
-        # agent.next()
-    return loss / valid_paths if valid_paths > 0 else float("inf")
-
-
-def metropolis_hasting(fp, door_system, T=0.1, iters=200):
-    # Metropolis-Hastings settings
-    old_score = f(fp, sp)
-    losses = []
-
-    best_score = old_score
-    best_x, best_r = door_system.get_states()
-    door_comp = door_system.ecs.get_door_component(0)
-
-    for i in tqdm(range(iters)):
-
-        door_system.propose(0.05)
-
-        new_score = f(fp, sp)
-        df = new_score - old_score
-
-        # Accept or reject proposal
-        alpha = np.exp(-df / T)
-        if np.random.rand() < alpha:
-            old_score = new_score
-            if new_score < best_score:
-                best_x, best_r = door_system.get_states()
-                best_score = new_score
+            vis.draw_linepath(path, c="g", lw=1)
         else:
-            door_system.reject()
-
-        # print(f"History {door_comp.history}")
-
-    door_system.load_manually(best_x, best_r)
-
-    return best_score, losses
+            vis.draw_linepath([start, end], linetype="--", c="r", lw=1)
+    vis.show()
 
 
 if __name__ == "__main__":
-    # Initialize
-    case_id = 1
-    n_sp = 200
-    iters = 100
-    T = 0.01
-
-    fp, vis = init_fp_vis(case_id)
-
-    vis.draw_mesh(
-        fp, show=True, draw_text="ve", axis_show=False, axis_equal=True
-    )
-    # vis.draw_floor_plan(fp, show=True, draw_connection=True)
-
-    door_system = create_door_system(fp)
-
-    sp = make_sample_points(n_sp)
-
-    best_scores, losses = metropolis_hasting(fp, door_system, T=T, iters=iters)
-
-    # visualize
-    vis.draw_mesh(
-        fp,
-        show=False,
-        draw_text="e",
-        axis_show=False,
-        axis_equal=True,
-        clear=True,
-    )
-    # vis.draw_floor_plan(fp, show=True, draw_connection=True)
-    #
-    # xx = [x[0][0] for x in losses]
-    # yy = [x[0][1] for x in losses]
-    # ss = [x[1] for x in losses]
-
-    for i in range(0, len(sp), 10):
-        start = sp[i]
-        end = sp[i + 1]
-        tripath = fp.find_tripath(start, end)
-        if tripath:
-            path = fp.simplify(tripath, start, end)
-            vis.draw_linepath(path, c="g", lw=1)
-        else:
-            plt.plot([start.x, end.x], [start.y, end.y], "r--", lw=1)
-
-    # plt.scatter(xx, yy, c=ss, cmap="viridis")
-    plt.colorbar()
-    plt.show()
+    main()

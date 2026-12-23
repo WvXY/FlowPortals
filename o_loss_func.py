@@ -1,29 +1,76 @@
+from itertools import pairwise
+from math import hypot, inf
+
 import numpy as np
 
-
-def loss_func(path):
-    total_cost = 0
-    total_cost += traffic_loss_func(path)
-    return total_cost
+from g_primitives import Point
 
 
 def traffic_loss_func(path):
-    return sum(
-        np.linalg.norm(path[i].xy - path[i + 1].xy)
-        for i in range(len(path) - 1)
+    return sum(hypot(a.x - b.x, a.y - b.y) for a, b in pairwise(path))
+
+
+loss_func = traffic_loss_func
+
+
+def mean_path_loss(layout, samples):
+    """Mean length of reachable, disjoint sample pairs for single-door runs."""
+    if len(samples) % 2:
+        raise ValueError("Expected an even number of sample points")
+    paths = layout.find_paths(zip(samples[::2], samples[1::2]))
+    lengths = [traffic_loss_func(path) for path in paths if path]
+    return sum(lengths) / len(lengths) if lengths else float("inf")
+
+
+def flow_loss(layout, samples, *, system):
+    """Multi-door objective: successive trips plus weighted entrance access."""
+    return evaluate_flow(layout, samples, system=system)[0]
+
+
+def evaluate_flow(layout, samples, *, system):
+    """Return the score and the same traffic paths used to compute it."""
+    if len(samples) < 2:
+        raise ValueError("Expected at least two sample points")
+    entrance = None
+    destinations = []
+    for door in system.ecs.doors.values():
+        pos = system.ratio_to_xy(door, door.ratio)
+        if door.need_optimization:
+            destinations.append(Point(pos))
+        else:
+            # Keep the legacy entrance offset when it stays on the correct
+            # side of the wall. Other wall orientations may point outside.
+            entrance = Point(pos - [0, 0.01])
+            if not layout.is_inside_face(entrance, door.bind_edge.face):
+                entrance = Point(pos)
+    if entrance is None:
+        raise ValueError("Flow loss requires a fixed entrance")
+
+    trips = list(pairwise(samples))
+    traffic_count = len(trips)
+    trips.extend((entrance, end) for end in destinations)
+    paths = layout.find_paths(trips)
+    # A disconnected plan must not win by dropping trips or walking through
+    # walls. Keep the original normalization for every feasible placement.
+    if any(path is None for path in paths):
+        return inf, []
+    traffic_paths = paths[:traffic_count]
+    traffic = sum(map(traffic_loss_func, traffic_paths))
+    access = sum(
+        traffic_loss_func(path) / len(destinations)
+        for path in paths[traffic_count:]
     )
+    return traffic / (len(samples) / 2) + 2 * access, traffic_paths
 
 
 def entrance_loss_func(doors, target_dist=0.1):
-    """Every door to the entrances"""
+    """Pairwise penalty for doors closer than the target distance."""
     loss = 0
     for d in doors:
         for dd in doors:
             if d == dd:
                 continue
             dist = np.linalg.norm(d.xy - dd.xy)
-
             if dist < target_dist:
                 loss += (target_dist - dist) ** 2
-
     return loss
