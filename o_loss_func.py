@@ -1,6 +1,6 @@
 from collections import defaultdict
-from itertools import pairwise
-from math import hypot, inf
+from itertools import pairwise, product
+from math import hypot, inf, prod
 
 import numpy as np
 
@@ -28,26 +28,36 @@ def flow_loss(layout, samples, *, system):
     return evaluate_flow(layout, samples, system=system)[0]
 
 
-def _parallel_paths(layout, trips, groups):
-    """Compare actual funnel lengths, not triangle-centroid corridor costs.
-
-    For each repeated connection, try each opening with its siblings masked.
-    Keep the unrestricted route too. This is exact for two convex rooms and
-    avoids a Cartesian product of choices on more complicated floor plans.
-    """
-    paths = layout.find_paths(trips)
+def _door_masks(groups):
+    """Try one opening per repeated pair, including consecutive crossings."""
+    choices = []
     for doors in groups.values():
         if len(doors) < 2:
             continue
         sides = {e for d in doors for e in (d.opening, d.opening.twin)}
-        for door in doors:
-            blocked = sides - {door.opening, door.opening.twin}
-            for i, path in enumerate(layout.find_paths(trips, blocked=blocked)):
-                if path and (
-                    not paths[i]
-                    or traffic_loss_func(path) < traffic_loss_func(paths[i])
-                ):
-                    paths[i] = path
+        choices.append([sides - {d.opening, d.opening.twin} for d in doors])
+    if not choices:
+        return
+    # One-at-a-time masks can miss a good route through two successive
+    # walls. Try joint masks when small; bound growth on larger plans.
+    if prod(map(len, choices)) <= 16:
+        for combination in product(*choices):
+            yield set().union(*combination)
+    else:
+        for masks in choices:
+            yield from masks
+
+
+def _parallel_paths(layout, trips, groups):
+    """Compare actual funnel lengths, retaining the unrestricted route too."""
+    paths = layout.find_paths(trips)
+    for blocked in _door_masks(groups):
+        for i, path in enumerate(layout.find_paths(trips, blocked=blocked)):
+            if path and (
+                not paths[i]
+                or traffic_loss_func(path) < traffic_loss_func(paths[i])
+            ):
+                paths[i] = path
     return paths
 
 

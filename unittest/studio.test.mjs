@@ -56,6 +56,24 @@ test('wall tool clips dividers to the room and snaps in tenths of a meter', () =
   assert.deepEqual(openingAt(split,[8,4],false,1,[3,1]).at, [3,4]);
 });
 
+test('wide spans render as sliding doors or passages without a giant swing arc', () => {
+  const wall = {a:[5,0],b:[5,6],rooms:[0,1]};
+  for (const [width,kind] of [[.9,'swing'],[1.2,'swing'],[1.3,'sliding'],[1.8,'sliding'],[2.8,'passage']]) {
+    const door = {at:[5,3],width,hinge:1,swing:-1};
+    const split = {...view,walls:[...view.walls,wall],plan:{...plan,doors:[door]}};
+    for (const thumbnail of [false,true]) {
+      const svg = drawing(split,800,600,{zoom:1,pan:[0,0],thumbnail,selection:{door:0}});
+      const interior = svg.split('data-door="0"')[1].split('data-door="entry"')[0];
+      assert.ok(interior.includes(`data-opening="${kind}"`));
+      assert.equal(interior.includes(` A${width} ${width} `),kind==='swing');
+      assert.ok(interior.includes(`width="${width}"`)); // Full-width drag target.
+      assert.match(svg,/data-door="entry"[^>]*><g [^>]*data-opening="swing"/);
+      assert.doesNotMatch(svg,/NaN|undefined/);
+    }
+    assert.deepEqual(door,{at:[5,3],width,hinge:1,swing:-1});
+  }
+});
+
 test('a partition through the entrance moves it clear of the new corner', () => {
   const copy = structuredClone(plan);
   clearEntry(copy, [[5,0],[5,6]]);

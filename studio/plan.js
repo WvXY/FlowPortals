@@ -86,15 +86,33 @@ function dimension(x,y,len,angle,unit) {
     <text x="${w/2}" y="-26" font-size="12.5" font-weight="500" fill="#59635c" paint-order="stroke" stroke="#f2f4f1" stroke-width="9" stroke-linejoin="round">${len.toFixed(2)} m</text></g>`;
 }
 
+// A drawing convention, not a change to the clear width or a code check.
+export function openingKind(width) {
+  return width <= 1.2 ? 'swing' : width <= 1.8 ? 'sliding' : 'passage';
+}
+
 function swing(width, hinge, direction, color, thick, selected) {
   const r = width / 2;
   return `<g transform="scale(${-hinge} ${direction})" stroke="${color}">
     <path d="M${-r} 0h${width} A${width} ${width} 0 0 1 ${-r} ${width} Z" stroke-width="${thick*.22}" fill="${color}" fill-opacity="${selected ? .29 : .115}"/>
     <path d="M${-r} 0v${width}" stroke-linecap="round" stroke-width="${thick*.53}"/>
     <path d="M${-r} 0h${width}" opacity=".38" stroke-width="${thick*.4}"/>
-    <path d="M${-r} ${-thick*.68}v${thick*1.36}M${r} ${-thick*.68}v${thick*1.36}" stroke-width="${thick*.54}"/>
-    ${selected ? `<circle r="${thick}" fill="${color}" stroke="white" stroke-width="${thick*.28}"/>` : ''}
   </g>`;
+}
+
+function wideOpening(kind, width, thick, selected) {
+  const r = width/2;
+  const band = `<rect x="${-r}" y="${-thick*.64}" width="${width}" height="${thick*1.28}" fill="${orange}" opacity="${selected ? .28 : .10}"/>`;
+  if (kind === 'passage') {
+    return band + segment([-r,0],[r,0],orange,thick*.23,`stroke-dasharray="${thick} ${thick*.75}" opacity=".7"`);
+  }
+  // Two short panels with arrows moving apart, all inside the opening so
+  // the symbol cannot cover an adjacent door or project into another room.
+  const h = Math.min(thick*.65,r*.17);
+  return band + [-1,1].map(sign => `<g transform="scale(${sign} 1)" stroke="${orange}" fill="none" stroke-linejoin="round">
+    <path d="M${r*.1} 0H${r*.64}m${-h} ${-h}l${h} ${h}l${-h} ${h}" stroke-width="${h*.52}"/>
+    <path d="M${r*.73} 0H${r}" stroke-width="${h*1.15}"/>
+  </g>`).join('');
 }
 
 function opening(view, door, index, thick, selected, unit, thumbnail=false) {
@@ -103,10 +121,12 @@ function opening(view, door, index, thick, selected, unit, thumbnail=false) {
   const width = entry ? Math.min(1, length(wall)*.70) : door.width;
   const angle = wallAngle(wall);
   const direction = entry ? Math.sign(wall.inward[1]*(wall.b[0]-wall.a[0]) - wall.inward[0]*(wall.b[1]-wall.a[1])) : door.swing;
-  const color = entry ? teal : orange;
-  let graphic = `<g transform="translate(${at}) rotate(${angle})">
+  const color = entry ? teal : orange, kind = openingKind(width);
+  let graphic = `<g transform="translate(${at}) rotate(${angle})" data-opening="${kind}">
     ${segment([-width/2,0],[width/2,0],'white',thick*2.1)}
-    ${swing(width,door.hinge ?? 1,direction,color,thick,selected)}
+    ${kind === 'swing' ? swing(width,door.hinge ?? 1,direction,color,thick,selected) : wideOpening(kind,width,thick,selected)}
+    <path d="M${-width/2} ${-thick*.68}v${thick*1.36}M${width/2} ${-thick*.68}v${thick*1.36}" stroke="${color}" stroke-width="${thick*.54}"/>
+    ${selected ? `<circle r="${thick}" fill="${color}" stroke="white" stroke-width="${thick*.28}"/>` : ''}
     <rect x="${-width/2}" y="${-thick*1.7}" width="${width}" height="${thick*3.4}" fill="transparent"/>
   </g>`;
   if (entry && !thumbnail) {

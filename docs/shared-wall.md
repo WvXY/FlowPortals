@@ -33,16 +33,48 @@ trips is 4.176 m, so a third door leaves little room for more improvement.
 router took a longer route on a median 547 of 2,483 cross-room trips. All 40
 restored solutions passed the independent shortest-distance check below.
 
+## Five more layouts with 0.9 m doors
+
+The [extended suite](../results/shared-wall-layouts.csv) uses the same paired
+training and validation protocol, with 0.9 m doors, a 0.20 m nominal gap and
+one 1.8 m opening as the equal-width control. These are medians of the mean
+**walk** on 5,000 held-out trips per layout. The first four distance columns
+use the flow objective. The last column repeats the one-to-two comparison
+without optimizing entrance access.
+
+| Layout | 1 door | 2 doors | 3 doors | 1 wide | 1 → 2, flow | 1 → 2, walk only |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 × 12 m rooms | 6.906 m | 5.149 m | 4.873 m | 6.721 m | 25.4% | 8.9% |
+| 10 × 1.5 m corridor beside a 10 × 5.5 m room | 5.875 m | 4.644 m | 4.501 m | 5.539 m | 21.0% | 5.6% |
+| 10 × 7 m plan with a diagonal divider | 4.822 m | 4.560 m | 4.522 m | 4.721 m | 5.4% | 4.3% |
+| 8 × 3.6 m rooms, 3.6 m divider | 5.809 m | 5.608 m | 5.595 m | 5.659 m | 3.5% | 0.8% |
+| 5 × 5 m rooms, centered entry | 4.103 m | 4.012 m | 3.974 m | 4.031 m | 2.2% | 2.7% |
+
+Two separated doors beat one 1.8 m opening for all five seeds in every layout
+under both objectives. The benefit can be small: only 1.9 cm per trip in the
+square rooms under flow, versus 1.57 m in the long rooms. The third door saved
+another 5.4% in the long rooms, but less than 1% on three layouts. Both room
+shape and entrance location vary here, so these are not isolated effects of
+wall length. None of the comparisons include door cost or hardware clearance.
+
+All 200 placements passed the independent route-length check. In this CSV,
+`centers_m` measures distance from the first divider endpoint specified in
+`LAYOUTS`, including along the sloped wall. The separate gallery tests cover
+reopening optimized plans with repeated connections in Harbor Clinic,
+Courtyard Office, Prism Library and the nested rooms. Those plans are not
+part of the two-convex-room distance check.
+
 ## Reproduce the experiment
 
 From the repository root with the Python environment active:
 
 ```bash
 python e_shared_wall.py --csv results/shared-wall.csv
+python e_shared_wall.py --suite --csv results/shared-wall-layouts.csv
 python -m pytest -q unittest/t_shared_wall.py
 ```
 
-The script uses [Twin Studios](../examples/twin-studios.json): two empty 5 × 6 m
+Without `--suite`, the script uses [Twin Studios](../examples/twin-studios.json): two empty 5 × 6 m
 rectangles, a shared wall at `x = 5`, and an entrance at `(3.5, 6)`. Doors start
 at the centers of equal subdivisions of the wall. The two-door case starts at
 `y = 1.5` and `4.5` m measured from the top. The wider single opening controls
@@ -92,14 +124,14 @@ units. With no repeated pairs the original segment-changing search still runs.
 
 A second opening creates a cycle. The normal `layout.find_paths` picks a
 corridor using triangle centers before shortening it with the funnel algorithm.
-For parallel doors, `evaluate_flow` also routes each trip with all but one
-opening of the repeated pair masked in turn, without changing the mesh. It
-keeps the shortest actual walk among those alternatives and the original
-route. This costs an extra routing batch per opening in each repeated pair.
-On larger cyclic plans it is a heuristic: it does not enumerate every combination
-of doors for multiple repeated pairs.
+For parallel doors, `evaluate_flow` also routes trips with all but one opening
+of each repeated pair masked, without changing the mesh. It keeps the shortest
+actual walk among those alternatives and the original route. With up to 16
+combinations, it tries all joint choices across consecutive walls. Beyond
+that it tries one pair at a time to avoid exponential work. This remains a
+heuristic on more complex cyclic layouts.
 
-For two rectangles the independent check is geometric. Same-room trips are
+For two convex rooms the independent check is geometric. Same-room trips are
 straight. For a cross-room trip, intersect its straight line with the wall,
 clamp that crossing to each opening, and take the shortest of the resulting
 two-segment paths. As in the existing mesh, the walkable interval is 95% of

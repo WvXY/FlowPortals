@@ -99,6 +99,13 @@ external services or additional packages are required. Choose another port with
    editable copy, including door locations. SVG saves a drawing, OBJ saves
    wall geometry only, and the comparison view also offers CSV metrics.
 
+Studio chooses the plan symbol by width: **swing door** through 1.2 m,
+**sliding door** above 1.2 m through 1.8 m, and **open passage** above 1.8 m.
+Only swing doors show hinge and swing controls. This is a drawing convention,
+not a building rule: the optimizer still uses the original span. When running
+with Python, use **Door** on an already connected wall to add a second door;
+leave at least 0.20 m of wall between openings.
+
 ### Try the example plans
 
 In **Editor → Examples**, click a floor plan to explore it or **Play demo** to
@@ -246,7 +253,7 @@ scoring rules and the interactive API, see the [optimization guide](docs/optimiz
 | Command | Result |
 | --- | --- |
 | `python e_single_optimize.py` | Optimize one door at constant temperature and plot sample paths. |
-| `python e_shared_wall.py` | Compare one, two and three doors on the same wall using [held-out walks](docs/shared-wall.md). |
+| `python e_shared_wall.py` | Compare one, two and three doors on the same wall using [held-out walks](docs/shared-wall.md). Add `--suite` for five other layouts with 0.9 m doors. |
 | `python e_ground_truth.py` | Sweep a door along a wall and write `2r1d_loss.svg` and `loss_func_plot.svg`. |
 | `python e_debug_draw.py` | Write a geometry-ID animation to `results/dbg-<case>.gif`. This can replace an existing GIF. |
 

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from t_optimizer import assert_mesh_consistent
 
-from e_shared_wall import run_case
+from e_shared_wall import LAYOUTS, run_case, study_plan
 from g_primitives import Point
 from o_loss_func import evaluate_flow, traffic_loss_func
 from s_door_component import DoorComponent
@@ -31,6 +31,16 @@ def test_experiment_checks_paired_holdout(objective):
     assert len({row["cross_trips"] for row in runs}) == 1
     assert runs[0]["centroid_misses"] == 0
     assert all(row["centroid_misses"] > 0 for row in runs[1:])
+
+
+@pytest.mark.parametrize("name", LAYOUTS)
+def test_geometric_oracle_on_new_layouts(name):
+    mesh = _Floor(study_plan(name, 2, 0.9)["walls"]).layout
+    held_out = _samples(mesh, 101, np.random.RandomState(2026))
+    result = run_case(2, 0.9, "flow", {"iterations": 4}, held_out, name=name)
+    assert 0 < result["cross_trips"] < 100
+    a, b = map(float, result["centers_m"].split())
+    assert b - a >= 1.1 - 1e-8
 
 
 def test_clearance_and_order_without_entrance():
@@ -144,6 +154,24 @@ def test_shortest_walk_and_nearest_access_are_order_independent():
         )
 
 
+def test_two_successive_pairs_use_the_best_joint_crossing():
+    plan = example("harbor-clinic")
+    plan["doors"][0]["at"] = [1.09, 4.5]
+    plan["doors"][5]["at"] = [5.96, 7.5]
+    plan["doors"].extend([{"at": [2.5, 4.5]}, {"at": [10.39, 7.5]}])
+    study = _Study(plan, None, False)
+    floor = study.floor
+    # The line to the right jamb of the lower left opening crosses the
+    # upper wall through its right opening. Only one bend is necessary.
+    a, b = [0.25, 2.39], [12.23, 11.82]
+    points = [Point(floor.normal(p)) for p in (a, b)]
+    _, paths = evaluate_flow(floor.layout, points, system=study.system)
+    jamb = [5.96 + 0.95 * 1.5 / 2, 7.5]
+    np.testing.assert_allclose(
+        [floor.screen(p.xy) for p in paths[0]], [a, jamb, b], atol=1e-8, rtol=0
+    )
+
+
 def test_parallel_pair_in_a_larger_plan():
     plan = example("switchback-gallery")
     plan["doors"].append({"at": [4, 6.5], "width": 1.0})
@@ -186,3 +214,28 @@ def test_optimization_frames_restore_best_and_preserve_identity():
         (x, high), (y, low) = f["positions"]
         assert x == y == 5 and high - low >= 1.4 - 1e-8
     assert list(optimize(plan, settings))[-1] == final
+
+
+@pytest.mark.parametrize(
+    "name, extras",
+    [
+        ("harbor-clinic", [[3.4, 4.5], [10.5, 7.5]]),
+        ("courtyard-office", [[4, 4]]),
+        ("prism-library", [[3.8, 3.76]]),
+        (0, [[7, 9.1]]),  # Different segments of the same pair of nested rooms.
+    ],
+)
+def test_repeated_pairs_in_gallery_plans(name, extras):
+    plan = example(name)
+    plan["doors"].extend({"at": p, "width": 0.9} for p in extras)
+    settings = {"seed": 1, "samples": 40, "iterations": 12}
+    before = prepare(plan, settings)
+    *steps, final = optimize(plan, settings)
+    best = final["result"]
+    assert len(best["plan"]["doors"]) == len(plan["doors"])
+    assert all(step["trial"] is not None for step in steps)
+    assert best["metrics"]["score"] <= before["metrics"]["score"]
+    assert best["metrics"] == pytest.approx(
+        prepare(best["plan"], settings)["metrics"]
+    )
+    assert len(best["traffic"]) == 39

@@ -1,6 +1,6 @@
 import {icon, renderIcons} from './icons.js';
 import {blank, maple} from './house.js';
-import {clamp, clearEntry, dragOpening, drawing, escape, highlight, nearest, obj, openingAt, partition, projection, roomAt} from './plan.js';
+import {clamp, clearEntry, dragOpening, drawing, escape, highlight, nearest, obj, openingAt, openingKind, partition, projection, roomAt} from './plan.js';
 import {request, results, csv, tripHistogram} from './search.js';
 import {Playback} from './playback.js';
 import {setupTuning} from './tuning.js';
@@ -330,10 +330,15 @@ function inspector() {
     panel.innerHTML = `<div class="row"><h2>Entrance</h2>${close}</div><p>Drag along an outside wall. The entrance stays fixed during optimization.</p>`;
   } else {
     const i = selection.door, door = current.plan.doors[i];
-    panel.innerHTML = `<div class="row"><h2>Interior door ${i+1}</h2>${close}</div>
-      <label class="row">Width (m)<input id="door-width" type="number" min="0.05" max="100" step="any" required value="${door.width}"></label>
-      <div class="row"><button class="outline" data-action="swing">Flip swing</button><button class="outline" data-action="hinge">Flip hinge</button>
-        <button class="square danger" data-action="delete" aria-label="Delete door">${icon('trash')}</button></div><p>Drag the door along a shared wall.</p>`;
+    const kind = openingKind(door.width);
+    const label = {swing:'Swing door',sliding:'Sliding door',passage:'Open passage'}[kind];
+    const controls = kind === 'swing'
+      ? '<button class="outline" data-action="swing">Flip swing</button><button class="outline" data-action="hinge">Flip hinge</button>'
+      : '<p>Symbol based on width</p>';
+    panel.innerHTML = `<div class="row"><h2>${label} ${i+1}</h2>${close}</div>
+      <label class="row">Width (m)<input id="door-width" type="number" min="0.05" max="100" step="any" required value="${Number(door.width.toFixed(8))}"></label>
+      <div class="row">${controls}
+        <button class="square danger" data-action="delete" aria-label="Delete ${label.toLowerCase()}">${icon('trash')}</button></div><p>Drag along a shared wall to reposition.</p>`;
     $('door-width').onchange = e => { if (e.target.reportValidity()) changeDoor('width',e.target.valueAsNumber); };
   }
 }
@@ -531,11 +536,11 @@ async function openExample(plan,layers,play) {
 
 $('help').onclick = () => dialog('Using FlowPortals', `<h3>Start a plan</h3><p>Open Examples in the top bar for editable layouts and demos. Use New plan to start drawing, or Import to load an OBJ or JSON file. The last plan is saved in this browser. Export JSON to keep a copy.</p>
   <h3>Edit the layout</h3><p>Use Wall to divide a room. Press R to rotate the divider. Changing walls removes the example furniture. Use Door to connect rooms, or Entrance to choose a starting point on the perimeter.</p>
-  <p>With Select, click a room to rename it. Drag a door to move it or click it to change its width. Drag empty space or choose Pan (H) to move around. Scroll to zoom.</p>
+  <p>With Select, click a room to rename it. Drag a door to move it or click it to change its width. Symbols follow the width: swing up to 1.2 m, sliding up to 1.8 m, then an open passage. Drag empty space or choose Pan (H) to move around. Scroll to zoom.</p>
   <h3>Maps</h3><p>Use the strip above the drawing. Heatmap shows relative traffic, Gradient estimates walking distance to the entrance, and Detour shows the extra distance due to walls. Open Layers for route lines, room labels and map opacity. Hover to inspect a location. Both sides of Compare use the same scale.</p>
   <h3>Watch &amp; compare</h3><p>Optimize doors animates the tested placements. Pause with Space, step with the arrow keys or drag the timeline. Use Compare best plan to skip playback once the search finishes. Replay the run, apply the result or return to the original. Ctrl/⌘ Z undoes edits, F fits the view and Esc exits a tool.</p>`);
-$('info').onclick = () => dialog('About optimization', `<p>FlowPortals minimizes a score combining average walk length and access from the entrance to each door. Lower is better. One measure can increase while the overall score improves.</p>
-  <h3>Reading the score panel</h3><p>The bars group sampled walks by distance, from shortest to longest. Hover over a bar for its trip count. Entry access is the mean walking distance from the entrance to the interior doors.</p>
+$('info').onclick = () => dialog('About optimization', `<p>FlowPortals minimizes a score combining average walk length and access from the entrance to each connected room pair. Lower is better. One measure can increase while the overall score improves.</p>
+  <h3>Reading the score panel</h3><p>The bars group sampled walks by distance, from shortest to longest. Hover over a bar for its trip count. Entry access averages the walking distance from the entrance to the nearest door for each connected room pair.</p>
   <h3>Iterations &amp; sample points</h3><p>Iterations are the number of placements tested. Sample points are joined in sequence, so 100 points make 99 trips. Increasing either setting takes longer. Walking routes show up to ten sample trips.</p>
   <h3>Temperature &amp; cooling</h3><p>Higher temperatures make the search more likely to accept a worse score while exploring. The cooling factor multiplies temperature after each trial: 0.99 reduces it by 1%, and 1 keeps it constant.</p>
   <h3>Movement &amp; seed</h3><p>Initial step size controls the spread of door movements. Step decay shrinks that spread over time. Set it to 1 to keep it fixed. Keep the seed and sample count unchanged to compare settings on the same trips.</p>
