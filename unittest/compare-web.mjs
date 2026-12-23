@@ -14,12 +14,17 @@ import json, sys
 from e_studio import study
 for job in json.load(sys.stdin):
     view = next(study('/api/' + job['action'], job['data']))
-    records = study('/api/optimize', {'plan': view['plan']})
+    records = study('/api/optimize', {'plan': view['plan'], 'settings': job['data'].get('settings')})
     print(json.dumps([view, *records], allow_nan=False))
 `;
 const jobs = examples.map(({id, name}) => id === 'house'
   ? {action:'prepare', data:{plan:maple()}}
   : {action:'example', data:{index:id, name}});
+// Exercise both gradient updates on a bounded multi-door plan with non-default tuning.
+for (const method of ['gd','adam']) {
+  const settings = {method, samples:40, seed:7, iterations:12, learning_rate:0.018, difference_step:0.002};
+  jobs.push({action:'example', data:{index:1, settings}});
+}
 const lines = execFileSync(process.env.PYTHON || 'python', ['-c', reference], {
   input:JSON.stringify(jobs), encoding:'utf8', maxBuffer:32 * 1024 * 1024,
 }).trim().split('\n');
@@ -42,7 +47,9 @@ function compare(actual, expected, field) {
 assert.equal(lines.length, jobs.length);
 for (const [i, job] of jobs.entries()) {
   const [view] = study(job, triangulate);
-  const records = study({action:'optimize', data:{plan:view.plan}}, triangulate);
-  compare([view, ...records], JSON.parse(lines[i]), view.plan.name);
-  console.log(`${view.plan.name}: Python and TypeScript agree`);
+  const settings = job.data.settings;
+  const records = study({action:'optimize', data:{plan:view.plan, settings}}, triangulate);
+  const label = `${view.plan.name} (${settings?.method ?? 'mcmc'})`;
+  compare([view, ...records], JSON.parse(lines[i]), label);
+  console.log(`${label}: Python and TypeScript agree`);
 }

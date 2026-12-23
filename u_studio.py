@@ -11,7 +11,12 @@ import numpy as np
 from e_setup import build_layout, create_door_system, load_case
 from g_primitives import Point
 from o_loss_func import evaluate_flow, traffic_loss_func
-from o_optimizer import MHOptimizer
+from o_optimizer import (
+    DEFAULT_DIFFERENCE,
+    DEFAULT_RATE,
+    METHODS,
+    make_optimizer,
+)
 from s_door_component import DoorComponent
 from s_door_system import DoorSystem
 from s_ecs import ECS
@@ -36,6 +41,8 @@ _SETTINGS = {
     "decay": (0.99, 0.9, 1),
     "temperature": (0.01, 0.0001, 1),
     "cooling": (0.99, 0.9, 1),
+    "learning_rate": (DEFAULT_RATE, 0.0001, 1),
+    "difference_step": (DEFAULT_DIFFERENCE, 0.000001, 0.1),
 }
 
 
@@ -48,9 +55,13 @@ def _number(value, field, low=-1e6, high=1e6):
 def _options(settings):
     if settings is None:
         settings = {}
-    if not isinstance(settings, dict) or settings.keys() - _SETTINGS.keys():
+    allowed = _SETTINGS.keys() | {"method"}
+    if not isinstance(settings, dict) or not settings.keys() <= allowed:
         raise ValueError("Invalid optimizer settings.")
-    options = {}
+    method = settings.get("method", "mcmc")
+    if method not in METHODS:
+        raise ValueError("Choose mcmc, gd or adam.")
+    options = {"method": method}
     for key, (default, low, high) in _SETTINGS.items():
         value = _number(settings.get(key, default), key, low, high)
         if isinstance(default, int) and type(value) is not int:
@@ -468,6 +479,21 @@ class _Study:
         else:
             system.prepare_walls()
 
+    def optimizer(self, objective):
+        opts = self.options
+        return make_optimizer(
+            self.floor.layout,
+            self.system,
+            objective,
+            self.samples,
+            method=opts["method"],
+            temperature=opts["temperature"],
+            cooling=opts["cooling"],
+            sigma_decay=opts["decay"],
+            learning_rate=opts["learning_rate"],
+            difference_step=opts["difference_step"],
+        )
+
     def positions(self):
         return [
             self.floor.screen(self.system.ratio_to_xy(door, door.ratio))
@@ -519,7 +545,7 @@ def prepare(plan, settings=None, *, connect=False):
 
 
 def optimize(plan, settings=None):
-    """Stream each tested placement, then restore the best accepted placement."""
+    """Stream one trial per update (not slope probes), then restore the best."""
     study = _Study(plan, settings, False)
     if study.result["message"]:
         raise ValueError(study.result["message"])
@@ -537,28 +563,23 @@ def optimize(plan, settings=None):
         return score
 
     frame = {}
-    optimizer = MHOptimizer(
-        study.floor.layout,
-        system,
-        evaluate,
-        options["temperature"],
-        study.samples,
-        cooling=options["cooling"],
-        sigma_decay=options["decay"],
-        rng=system.rng,
-    )
+    optimizer = study.optimizer(evaluate)
     optimizer.init()
     if not isfinite(optimizer.best_score):
         raise ValueError("Check door and entrance positions before optimizing.")
     for step in range(1, options["iterations"] + 1):
         accepted_count = len(optimizer.losses)
-        temperature = optimizer.T
+        decay = options["decay"] ** (step - 1)
+        if options["method"] == "mcmc":
+            frame.update(
+                temperature=optimizer.T, sigma=options["sigma"] * decay
+            )
+        else:
+            frame.update(learning_rate=options["learning_rate"] * decay)
         optimizer.step(sigma=options["sigma"])
         yield {
             **frame,
             "step": step,
-            "temperature": temperature,
-            "sigma": options["sigma"] * optimizer.sigma_decay ** (step - 1),
             "score": optimizer.best_score,
             "accepted": len(optimizer.losses) > accepted_count,
         }

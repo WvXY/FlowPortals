@@ -9,6 +9,7 @@ import numpy as np
 from matplotlib.animation import FFMpegWriter, FuncAnimation, PillowWriter
 from matplotlib.patches import Rectangle
 
+from o_optimizer import METHODS
 from u_flow_view import DOOR, ENTRY, FLOW, INK, MONO, MUTED, FloorScene
 from u_loader import ULoader
 
@@ -50,6 +51,9 @@ def playback_args(description, *, debug=False):
             default="all",
         )
     else:
+        parser.add_argument("--method", choices=METHODS)
+        parser.add_argument("--learning-rate", type=float)
+        parser.add_argument("--difference-step", type=float)
         camera = parser.add_mutually_exclusive_group()
         camera.add_argument(
             "--flat", action="store_true", help="Start in top view"

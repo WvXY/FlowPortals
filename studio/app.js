@@ -3,7 +3,7 @@ import {blank, maple} from './house.js';
 import {clamp, clearEntry, dragOpening, drawing, escape, highlight, nearest, obj, openingAt, openingKind, partition, projection, roomAt} from './plan.js';
 import {request, results, csv, tripHistogram} from './search.js';
 import {Playback} from './playback.js';
-import {setupTuning} from './tuning.js';
+import {optimizerName, setupTuning} from './tuning.js';
 import {MapLayers} from './maps.js';
 import {showExamples} from './examples.js';
 import {setupMaze} from './maze.js';
@@ -51,11 +51,7 @@ function failure(error) {
   dialog('Cannot complete that action', `<p>${escape(message)}</p><button class="wide outline" data-action="close">Close</button>`);
 }
 
-function settings() {
-  return Object.fromEntries([...new FormData(form)].map(([key,value]) => [key,Number(value)]));
-}
-
-setupTuning(form, settings, resample => {
+const settings = setupTuning(form, resample => {
   comparison = null;
   if (resample) refreshSamples();
 });
@@ -254,7 +250,9 @@ function showComparison(value) {
   if (busy || !current || comparing === value) return;
   if (value && !comparison) {
     if (current.message) return notify(current.message);
-    dialog('Compare door placements', `<p>Run the optimizer to see your original and optimized plans side by side, using the same walking trips. Your plan stays unchanged until you apply the result.</p><button class="primary" data-action="run">${icon('stars')} Optimize &amp; compare</button>`);
+    dialog('Compare door placements', `<p>Run <strong>${optimizerName(settings().method)}</strong> to compare the two plans on the same walking trips. Your plan stays unchanged until you apply the result.</p>
+      <button class="primary" data-action="run">${icon('stars')} Optimize &amp; compare</button>
+      <button class="wide outline" data-action="optimizer">Choose optimizer</button>`);
     return;
   }
   comparing = value;
@@ -563,9 +561,10 @@ $('help').onclick = () => dialog('Using FlowPortals', `<h3>Start a plan</h3><p>O
   <h3>Watch &amp; compare</h3><p>Optimize doors animates the tested placements. Pause with Space, step with the arrow keys or drag the timeline. Use Compare best plan to skip playback once the search finishes. Replay the run, apply the result or return to the original. Ctrl/⌘ Z undoes edits, F fits the view and Esc exits a tool.</p>`);
 $('info').onclick = () => dialog('About optimization', `<p>FlowPortals minimizes a score combining average walk length and access from the entrance to each connected room pair. Lower is better. One measure can increase while the overall score improves.</p>
   <h3>Reading the score panel</h3><p>The bars group sampled walks by distance, from shortest to longest. Hover over a bar for its trip count. Entry access averages the walking distance from the entrance to the nearest door for each connected room pair.</p>
-  <h3>Iterations &amp; sample points</h3><p>Iterations are the number of placements tested. Sample points are joined in sequence, so 100 points make 99 trips. Increasing either setting takes longer. Walking routes show up to ten sample trips.</p>
-  <h3>Temperature &amp; cooling</h3><p>Higher temperatures make the search more likely to accept a worse score while exploring. The cooling factor multiplies temperature after each trial: 0.99 reduces it by 1%, and 1 keeps it constant.</p>
-  <h3>Movement &amp; seed</h3><p>Initial step size controls the spread of door movements. Step decay shrinks that spread over time. Set it to 1 to keep it fixed. Keep the seed and sample count unchanged to compare settings on the same trips.</p>
+  <h3>Optimizer</h3><p>MCMC explores random moves and can turn corners. Gradient descent and Adam measure how the score changes when each door slides a short distance along its wall. Gradient descent rejects uphill steps. Adam uses momentum and adapts the step for each door. All three restore the best placement.</p>
+  <h3>Iterations &amp; sample points</h3><p>Each iteration shows one update. Gradient methods also test nearby positions to estimate the slope. Sample points are joined in sequence, so 100 points make 99 trips. Increasing either setting takes longer. Walking routes show up to ten sample trips.</p>
+  <h3>MCMC temperature &amp; cooling</h3><p>Higher temperatures make the search more likely to accept a worse score while exploring. The cooling factor multiplies temperature after each trial: 0.99 reduces it by 1%, and 1 keeps it constant.</p>
+  <h3>Movement &amp; seed</h3><p>Initial step size controls the spread of MCMC movements. Learning rate scales gradient updates. Step decay shrinks either value over time. Set it to 1 to keep it fixed. Keep the seed and sample count unchanged to compare settings on the same trips.</p>
   <p>Furniture and door swings are illustrations. They don’t constrain the search or certify clearance.</p>`);
 
 const menus = {project:'plans',export:'exports'};
@@ -582,6 +581,13 @@ const actions = {
   browse:() => { modal.close(); $('file').click(); },
   run:() => { modal.close(); form.requestSubmit(); },
   replay:() => startPlayback(comparison),
+  optimizer:() => {
+    if (modal.open) modal.close();
+    showComparison(false);
+    focusCanvas(false);
+    $('optimizer').querySelector('input:checked').focus({preventScroll:true});
+    $('optimizer').scrollIntoView({block:'center'});
+  },
   deselect:() => setTool('select'), swing:() => changeDoor('swing'), hinge:() => changeDoor('hinge'),
   delete:() => removeDoor(selection.door), editor:() => showComparison(false),
   apply:() => { remember(comparison.after,true); notify('Optimized placement applied. Undo to restore the original.'); },

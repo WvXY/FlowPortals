@@ -11,25 +11,45 @@ They do not render figures, write results, or edit the configuration.
 python e_benchmark.py --repeat 3
 python e_benchmark.py --sigma 0.001 --sigma-decay 1
 python e_benchmark.py --case 2 --seed 1
+python e_benchmark.py --method all --seed 0 --iterations 200
 ```
 
 The first command uses the current defaults. The second keeps the faster routing
 implementation but restores the previous fixed step scale. This separates the
 effect of the search schedule from the routing changes. The third changes both
-the training trips and the optimizer's random stream for one case.
+the training trips and the optimizer's random stream for one case. The fourth
+compares [MCMC, gradient descent and Adam](optimization.md#compare-optimizers).
 
+- **Evals:** actual objective calls per run, including the baseline and any
+  finite difference probes, excluding the restoration check and held-out score.
 - **Seconds:** median wall-clock time of `optimizer.run()` over fresh instances
   with the same seed. Includes initial scoring, all proposals and restoration of
   the best placement. Excludes imports, loading, triangulation, point sampling,
   plotting and validation.
-- **Best:** lowest loss seen on the 100 training points. Each repeat scores the
+- **Best:** lowest accepted loss on the 100 training points, including the
+  starting placement but not gradient probes. Each repeat scores the
   restored placement again and checks that it matches the recorded best score.
 - **Held-out:** loss on 1,000 independently sampled points (999 successive trips)
   after optimization. The validation seed is 2026, or 2027 if training uses
   2026. Validation never guides the proposals. The entrance term is present in
   both scores. Compare methods within each column and layout, not across layouts.
 
-## Placement quality
+## Comparing optimizers
+
+With seed 0 and 200 iterations, the held-out losses were:
+
+| Layout | MCMC | Gradient descent | Adam |
+| --- | ---: | ---: | ---: |
+| `fp_w_walls_2` | 1.867953 | 1.991753 | 1.991753 |
+| `final_1` | 1.667797 | 1.665925 | 1.665925 |
+| `final_2` | 1.684372 | 1.814070 | 1.814070 |
+
+The two local methods reached matching scores to six decimals. They slightly
+improved on MCMC for `final_1`, but neither could switch wall segments on the
+other plans. These are equal **iterations**, not equal runtime or evaluation
+budgets. Check additional seeds and compare time as well as loss.
+
+## MCMC placement quality
 
 Both schedules ran 200 steps with training seed 0, the same initial door
 locations, the same sample points and the same temperature schedule. The old

@@ -75,24 +75,58 @@ single-door and sweep experiments use a different objective: the mean of
 reachable disjoint pairs, with no entrance term. Do not compare their absolute
 scores to the multi-door benchmark.
 
-A proposal slides each movable door, continuing onto a connected shared wall
-or reversing at a dead end. Lower scores are accepted; an uphill move of size
-`delta` is accepted with probability `exp(-delta / T)`. Rejections restore the
-previous edges and ratios. `end()` restores the best placement seen, even if
-the final accepted proposal was worse.
+## Compare optimizers
+
+```bash
+python e_benchmark.py --method all --case 1 --seed 0 --iterations 30
+python e_benchmark.py --method gd --learning-rate 0.01 --difference-step 0.001
+python e_multi_optimize.py --method adam --case 1 --iterations 30
+```
+
+Each method starts from the same plan and, for a fixed seed, uses the same
+training and held-out trips. In Studio, choose **Parameters → Optimizer** and
+click **Optimize doors**. Use **Try another optimizer** in the comparison
+panel to switch methods without applying the result to the original plan.
+
+- **`mcmc` (default):** Metropolis-Hastings proposes random slides. A door can
+  continue onto a connected wall or reverse at a dead end. Improvements are
+  accepted; an uphill move of size `delta` has probability `exp(-delta / T)`.
+- **`gd`:** projected gradient descent moves all doors opposite the estimated
+  gradient. It rejects uphill updates. Reduce the learning rate if it stalls.
+- **`adam`:** uses the same gradients with bias-corrected first and second
+  moments per door (0.9, 0.999; epsilon `1e-8`). Momentum can move uphill.
+
+Both gradient methods keep each door on its **starting wall segment**. They
+measure the slope by moving one door at a time in both directions and dividing
+its score change by the actual distance between the probes. At a limit or
+unreachable probe they use a one-sided difference; a pinned door contributes
+zero. The combined update is projected back onto the legal wall intervals.
+Python also projects doors sharing a segment together to preserve order and
+clearance. The entrance never moves.
+
+Routes can switch abruptly. These are local estimates of the existing score,
+not derivatives through the router. If the best placement may be around a
+corner, try MCMC. A gradient step costs up to `2 * movable_doors + 1` objective
+evaluations versus one for MCMC. Compare **Evals**, **Seconds** and **Held-out**,
+not just iteration counts. Probes are measurements, not candidate updates or
+playback frames. All methods restore the best accepted placement, including
+the initial plan if no update improved it.
 
 ## Tuning the search
 
 | `[optimizer]` key | Default | Effect |
 | --- | ---: | --- |
+| `method` | `"mcmc"` | `"mcmc"`, `"gd"` or `"adam"`. |
+| `learning_rate` | 0.02 | Positive initial step multiplier for GD and Adam. |
+| `difference_step` | 0.001 | Positive probe distance in normalized plan units, not a wall ratio. |
 | `random_seed` | 0 | Reproduces sampling, displacements and acceptance decisions. |
 | `sample_size` | 100 | More points cover more trips but cost more per step. Use at least two. |
-| `iterations` | 200 | Number of proposals, excluding the initial evaluation. |
-| `temperature` | 0.01 | Higher values accept more uphill moves. Temperature is multiplied by 0.99 each step. |
-| `sigma` | 0.05 | Initial standard deviation of movement in normalized distance units. |
-| `sigma_decay` | 0.99 | Multiplier per step in `(0, 1]`. If omitted, defaults to 1 for older configs. |
+| `iterations` | 200 | Update attempts, excluding the initial score and probes. |
+| `temperature` | 0.01 | MCMC only. Higher values accept more uphill moves. Multiplied by 0.99 each step. |
+| `sigma` | 0.05 | MCMC only. Initial standard deviation of movement in normalized distance units. |
+| `sigma_decay` | 0.99 | Multiplies `sigma` or `learning_rate` each step, in `(0, 1]`. Defaults to 1 if omitted. |
 
-At step `k` (starting at zero), the displacement scale is
+For MCMC, at step `k` (starting at zero), the displacement scale is
 `sigma * sigma_decay ** k`. The supplied schedule moves from `0.05` to about
 `0.0068` over 200 proposals. Temperature controls acceptance, not distance.
 If doors stay near the initial wall, try larger early moves. If placements are
@@ -104,16 +138,16 @@ For custom progress reporting, drive the same optimizer as the animation:
 ```python
 from e_multi_optimize import create_optimizer
 
-optimizer, config = create_optimizer(2, seed=1)
+optimizer, config = create_optimizer(2, seed=1, method="adam", learning_rate=0.02)
 optimizer.init()
 for _ in range(config.iterations):
-    optimizer.step(sigma=config.sigma)  # pass the initial scale every time
+    optimizer.step()  # For MCMC use optimizer.step(sigma=config.sigma).
     if optimizer.steps % 50 == 0:
-        print(optimizer.steps, optimizer.prev_score, optimizer.best_score)
+        print(optimizer.steps, optimizer.evaluations, optimizer.best_score)
 optimizer.end()
 ```
 
-`init()` resets the temperature, step counter and score history. It doesn't
+`init()` resets the schedule, counters, Adam moments and score history. It doesn't
 rewind random state or recreate the layout. Use a fresh `create_optimizer()`
 for a reproducible independent run. `losses` records accepted proposals only.
 
@@ -126,8 +160,8 @@ reuses face corridors only until the batch ends. Tree-shaped face graphs have a
 unique corridor. Meshes with cycles or disconnected components use A* with
 centroid distances. The funnel algorithm shortens each corridor into a path.
 
-- A point exactly on a shared wall can belong to either adjacent face. Use
-  points slightly inside a room when a specific side matters.
+- If a point lies exactly on a shared edge, the first-created containing face
+  wins the tie. Use points slightly inside a room when a specific side matters.
 - This is a sampled walking-distance objective, not a simulation of crowd
   capacity, accessibility, door swing clearance or building-code compliance.
 - The optional debug logger uses filenames that may not work on Windows.

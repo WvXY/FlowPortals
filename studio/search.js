@@ -1,4 +1,5 @@
 import {icon} from './icons.js';
+import {optimizerName} from './tuning.js';
 import {request} from './backend.js';
 export {request};
 
@@ -49,6 +50,7 @@ export async function readSearch(body, settings, update) {
 
 const fields = {score:'Flow score',walk:'Avg. walk',access:'Avg. entry access'};
 const parameters = {
+  method:'Optimizer', learning_rate:'Learning rate', difference_step:'Probe distance',
   iterations:'Iterations', samples:'Sample points', temperature:'Temperature', cooling:'Cooling factor',
   sigma:'Initial step size', decay:'Step decay', seed:'Random seed',
 };
@@ -80,7 +82,7 @@ export function results({before,after,scores,settings}) {
   const improvement = 100*(start-end)/start;
   const points = scores.map((x,i) => `${i/(scores.length-1)*280},${6+94*(start-x)/(start-end || 1)}`);
   return `<div class="row panel-heading"><h1>Comparison</h1><span class="done">${icon('check')}Complete</span></div>
-    <div class="metric score-card"><span>Flow score</span>
+    <div class="metric score-card"><span>Flow score · ${optimizerName(settings.method)}</span>
       <strong>${improvement > .001 ? `${improvement.toFixed(2)}% lower` : 'No change'}</strong>
       <div>${start.toFixed(3)} <span>→</span> ${end.toFixed(3)}</div>${icon('lower')}
     </div>
@@ -94,6 +96,7 @@ export function results({before,after,scores,settings}) {
       }).join('')}</tbody>
     </table>
     <p>Lower is better. Both plans use the same ${settings.samples-1} ${settings.samples === 2 ? 'trip' : 'trips'} and fixed entrance.</p>
+    <button class="link try-method" data-action="optimizer">Try another optimizer</button>
     <h2>Best score by iteration</h2>
     <svg class="chart" viewBox="0 0 280 110" preserveAspectRatio="none" role="img" aria-label="Best score from ${start.toFixed(3)} to ${end.toFixed(3)}">
       <path d="M0 6H280M0 53H280M0 100H280" stroke="#d6ded6" stroke-dasharray="4 3"/>
@@ -104,7 +107,7 @@ export function results({before,after,scores,settings}) {
     <div class="row"><span>Start · ${start.toFixed(3)}</span><span>${settings.iterations} steps · ${end.toFixed(3)}</span></div>
     <details id="run-details">
       <summary>${icon('sliders')}Run settings${icon('down')}</summary>
-      ${Object.entries(parameters).map(([key,title]) => `<div class="row"><span>${title}</span><strong>${settings[key]}</strong></div>`).join('')}
+      ${Object.entries(parameters).filter(([key]) => key in settings).map(([key,title]) => `<div class="row"><span>${title}</span><strong>${key === 'method' ? optimizerName(settings.method) : settings[key]}</strong></div>`).join('')}
     </details>
     <div class="run-bar">
       <button class="primary" data-action="apply">${icon('check')}Apply optimized plan</button>

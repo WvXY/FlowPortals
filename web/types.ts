@@ -4,6 +4,9 @@ export type Segment = [Point, Point];
 export type Triangle = [Point, Point, Point];
 export type Triangulate = (points: Point[], constraints: [number, number][]) => [number, number, number][];
 export interface Settings {
+  method: 'mcmc' | 'gd' | 'adam';
+  learning_rate: number;
+  difference_step: number;
   iterations: number;
   samples: number;
   seed: number;
@@ -33,8 +36,9 @@ export interface View {
 }
 export interface Frame {
   step: number;
-  temperature: number;
-  sigma: number;
+  temperature?: number;
+  sigma?: number;
+  learning_rate?: number;
   score: number;
   trial: number | null;
   accepted: boolean;

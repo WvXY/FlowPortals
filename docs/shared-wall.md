@@ -74,6 +74,11 @@ python e_shared_wall.py --suite --csv results/shared-wall-layouts.csv
 python -m pytest -q unittest/t_shared_wall.py
 ```
 
+The published runs use MCMC. To compare local updates with the same training
+and validation trips, try `python e_shared_wall.py --method adam --seeds 1`
+or `--method gd`. Both methods keep door order and the minimum gap. New CSVs
+include the method name; use a separate output path for each experiment.
+
 Without `--suite`, the script uses [Twin Studios](../examples/twin-studios.json): two empty 5 × 6 m
 rectangles, a shared wall at `x = 5`, and an entrance at `(3.5, 6)`. Doors start
 at the centers of equal subdivisions of the wall. The two-door case starts at
@@ -115,12 +120,13 @@ count; it does not optimize construction cost, swings, or crowd capacity.
 
 For a plan with a repeated room pair, the Python prototype holds **all** door
 assignments to their original wall segments. It measures each position on the
-uncut segment, cuts farthest first, then moves jambs in place. Each wall with
+uncut segment, cuts farthest first, then moves jambs in place. In MCMC, each wall with
 multiple doors proposes one randomly selected slide 75% of the time and a rigid
 translation otherwise. Proposals reflect at neighbors or wall ends. Door order
 is fixed. Studio enforces a 0.20 m clear gap between nominal openings on the
 same segment; the lower-level `DoorSystem` accepts `min_gap` in normalized
-units. With no repeated pairs the original segment-changing search still runs.
+units. Without repeated pairs, MCMC can also change wall segments. Gradient
+methods stay on their initial segments regardless of the number of openings.
 
 A second opening creates a cycle. The normal `layout.find_paths` picks a
 corridor using triangle centers before shortening it with the funnel algorithm.

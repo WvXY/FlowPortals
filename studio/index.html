@@ -167,6 +167,15 @@
             <button type="button" id="defaults" class="link" title="Restore default parameters"><i data-icon="rotate"></i>Reset</button>
           </div>
           <form id="options">
+            <fieldset class="control" id="optimizer" aria-describedby="method-hint">
+              <legend>Optimizer</legend>
+              <div class="method-options">
+                <label><input type="radio" name="method" value="mcmc" checked><span>MCMC</span></label>
+                <label><input type="radio" name="method" value="gd"><span>Gradient descent</span></label>
+                <label><input type="radio" name="method" value="adam"><span>Adam</span></label>
+              </div>
+              <small id="method-hint" aria-live="polite"></small>
+            </fieldset>
             <div class="control">
               <div class="row"><label for="iterations">Iterations</label><input type="number" name="iterations" id="iterations" min="1" max="1000" value="200" required></div>
               <input type="range" aria-label="Iterations slider" data-input="iterations" min="1" max="1000" step="1" value="200">
@@ -175,19 +184,29 @@
               <div class="row"><label for="samples">Sample points <span id="trip-count"></span></label><input type="number" name="samples" id="samples" min="2" max="1000" value="100" required></div>
               <input type="range" aria-label="Sample points slider" data-input="samples" min="2" max="1000" step="1" value="100">
             </div>
-            <div class="control">
+            <div class="control" data-search="gradient" hidden>
+              <div class="row"><label for="learning_rate">Learning rate</label><input type="number" name="learning_rate" id="learning_rate" min="0.0001" max="1" step="any" value="0.02" required></div>
+              <input type="range" aria-label="Learning rate slider" data-input="learning_rate" min="-4" max="0" step="0.01">
+              <small>Lower the rate if steps overshoot.</small>
+            </div>
+            <div class="control" data-search="mcmc">
               <div class="row"><label for="temperature">Temperature</label><input type="number" name="temperature" id="temperature" min="0.0001" max="1" step="any" value="0.01" aria-describedby="temp-hint" required></div>
               <input type="range" aria-label="Temperature slider" data-input="temperature" min="-4" max="0" step="0.01" value="-2">
               <small id="temp-hint">Higher values favor exploration.</small>
             </div>
             <details id="advanced">
               <summary><i data-icon="sliders"></i>Advanced settings<i data-icon="down"></i></summary>
-              <div class="control">
+              <div class="control" data-search="gradient" hidden>
+                <div class="row"><label for="difference_step">Probe distance</label><input type="number" name="difference_step" id="difference_step" min="0.000001" max="0.1" step="any" value="0.001" required></div>
+                <input type="range" aria-label="Probe distance slider" data-input="difference_step" min="-6" max="-1" step="0.01">
+                <small>Fraction of the plan’s longer side to test in each direction. Each step tests up to two extra positions per door.</small>
+              </div>
+              <div class="control" data-search="mcmc">
                 <div class="row"><label for="cooling">Cooling factor</label><input type="number" name="cooling" id="cooling" min="0.9" max="1" value="0.99" step="any" required></div>
                 <input type="range" aria-label="Cooling factor slider" data-input="cooling" min="0.9" max="1" step="0.0001" value="0.99">
                 <small>Multiplies temperature after each trial.</small>
               </div>
-              <div class="control">
+              <div class="control" data-search="mcmc">
                 <div class="row"><label for="sigma">Initial step size</label><input type="number" name="sigma" id="sigma" min="0.001" max="0.2" step="any" value="0.05" required></div>
                 <input type="range" aria-label="Initial step size slider" data-input="sigma" min="0.001" max="0.2" step="0.0005" value="0.05">
                 <small id="size-hint"></small>
@@ -195,7 +214,7 @@
               <div class="control">
                 <div class="row"><label for="decay">Step decay</label><input type="number" name="decay" id="decay" min="0.9" max="1" step="any" value="0.99" required></div>
                 <input type="range" aria-label="Step decay slider" data-input="decay" min="0.9" max="1" step="0.0001" value="0.99">
-                <small>Multiplies step size after each trial.</small>
+                <small>Multiplies the step size or learning rate after each trial.</small>
               </div>
               <div class="control">
                 <div class="row"><label for="seed">Random seed</label><input type="number" id="seed" name="seed" min="0" max="99999" value="0" required></div>
@@ -203,8 +222,8 @@
               </div>
               <div class="schedule" id="schedule">
                 <div class="row"><strong>Search schedule</strong><span>First → last trial</span></div>
-                <div class="row"><span>Temperature</span><output id="temp-preview"></output></div>
-                <div class="row"><span>Step size</span><output id="size-preview"></output></div>
+                <div class="row" data-search="mcmc"><span>Temperature</span><output id="temp-preview"></output></div>
+                <div class="row"><span id="size-label">Step size</span><output id="size-preview"></output></div>
               </div>
             </details>
           </form>
@@ -229,8 +248,9 @@
         </svg>
         <div class="row"><span>Start</span><span id="chart-end"></span></div>
         <div class="schedule">
+          <div class="row"><span>Optimizer</span><strong id="live-method"></strong></div>
           <div class="row"><span>Temperature</span><strong id="live-temp"></strong></div>
-          <div class="row"><span>Step size</span><strong id="live-size"></strong></div>
+          <div class="row"><span id="live-size-label">Step size</span><strong id="live-size"></strong></div>
         </div>
         <p>Playback includes rejected moves. Choose Live to follow the newest trial.</p>
         <div class="run-bar">

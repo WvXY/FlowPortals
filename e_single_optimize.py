@@ -1,20 +1,22 @@
 """Optimize a single door between the rooms of a closed-room fixture."""
 
+import argparse
+
 from e_setup import build_layout, make_sample_points, single_door_system
 from o_loss_func import mean_path_loss
-from o_optimizer import MHOptimizer
+from o_optimizer import METHODS, make_optimizer
 from u_obj_loader import UObjLoader
 from u_visualization import Visualizer
 
 
-def main(case_id=1, sample_size=200, iterations=100):
+def main(case_id=1, sample_size=200, iterations=100, *, method="mcmc"):
     data = UObjLoader.load(f"/assets/fp_closed_rooms_{case_id}.obj")
     layout = build_layout(data)
     system = single_door_system(layout)
     samples = make_sample_points(None, sample_size, rng=system.rng)
-    # The single-door experiment uses constant temperature.
-    optimizer = MHOptimizer(
-        layout, system, mean_path_loss, 0.01, samples, cooling=1, rng=system.rng
+    # The single-door MCMC experiment uses constant temperature.
+    optimizer = make_optimizer(
+        layout, system, mean_path_loss, samples, method=method, cooling=1
     )
     best = optimizer.run(iterations, sigma=0.05)
 
@@ -32,4 +34,6 @@ def main(case_id=1, sample_size=200, iterations=100):
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--method", choices=METHODS, default="mcmc")
+    main(**vars(parser.parse_args()))

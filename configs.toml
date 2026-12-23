@@ -37,11 +37,17 @@ front_door = [14, 0.8]  # edge_i, ratio(pos)
 
 # Optimizer configuration
 [optimizer]
+method = "mcmc"  # mcmc, gd or adam
 random_seed = 0
 iterations = 200
 sample_size = 100
+# GD and Adam: initial learning rate and finite difference probe distance.
+learning_rate = 0.02
+difference_step = 0.001
+# MCMC only:
 temperature = 0.01
 # Proposal standard deviation in normalized floor-plan units. Step k uses
 # sigma * sigma_decay ** k, starting at k = 0. Set decay to 1 for fixed steps.
 sigma = 0.05
+# Also decays the learning rate in gd and adam.
 sigma_decay = 0.99

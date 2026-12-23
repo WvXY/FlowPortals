@@ -54,7 +54,9 @@ class NavMesh(Mesh):
 
     def locate_points(self, points):
         """Vectorized equivalent of get_point_inside_face for a batch."""
-        faces = list(self.faces)
+        # Door centers lie on two faces. Resolve ties in mesh creation order
+        # like the browser, not set order (which depends on prior runs).
+        faces = sorted(self.faces, key=lambda face: face.fid)
         if not faces or len(points) == 0:
             return [None] * len(points)
         triangles = np.array([[v.xy for v in f.verts] for f in faces])
@@ -87,7 +89,7 @@ class NavMesh(Mesh):
         return self.funnel_algorithm(tripath, start, end)
 
     def get_point_inside_face(self, point):
-        for face in self.faces:
+        for face in sorted(self.faces, key=lambda face: face.fid):
             if self.is_inside_face(point, face):
                 return face
         return None

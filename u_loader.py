@@ -6,6 +6,7 @@ All the configuration files are stored in a TOML file.
 import tomllib
 from pathlib import Path
 
+from o_optimizer import DEFAULT_DIFFERENCE, DEFAULT_RATE
 from u_obj_loader import UObjData, UObjLoader
 
 DEFAULT_CONFIG = Path(__file__).with_name("configs.toml")
@@ -13,6 +14,11 @@ DEFAULT_CONFIG = Path(__file__).with_name("configs.toml")
 
 class UConfig:
     def __init__(self, case_config, optimizer_config):
+        self.method = optimizer_config.get("method", "mcmc")
+        self.learning_rate = optimizer_config.get("learning_rate", DEFAULT_RATE)
+        self.difference_step = optimizer_config.get(
+            "difference_step", DEFAULT_DIFFERENCE
+        )
         self.random_seed = optimizer_config["random_seed"]
         self.sample_size = optimizer_config["sample_size"]
         self.iterations = optimizer_config["iterations"]

@@ -3,7 +3,10 @@ import {evaluate} from './routing.ts';
 import {position} from './types.ts';
 import type {Edge, Floor, Frame, Opening, Point, Settings, Triangle, View} from './types.ts';
 
-const limits: Record<keyof Settings, [initial: number, min: number, max: number]> = {
+type NumericSetting = Exclude<keyof Settings, 'method'>;
+const limits: Record<NumericSetting, [initial: number, min: number, max: number]> = {
+  learning_rate: [0.02, 0.0001, 1],
+  difference_step: [0.001, 0.000001, 0.1],
   iterations: [200, 1, 1000],
   samples: [100, 2, 1000],
   seed: [0, 0, 99999],
@@ -16,12 +19,16 @@ const limits: Record<keyof Settings, [initial: number, min: number, max: number]
 export function settings(raw: unknown): Settings {
   const input = raw ?? {};
   if (typeof input !== 'object' || ![Object.prototype, null].includes(Object.getPrototypeOf(input)) ||
-      Object.keys(input).some(key => !Object.hasOwn(limits, key))) {
+      Object.keys(input).some(key => key !== 'method' && !Object.hasOwn(limits, key))) {
     throw new Error('Invalid optimizer settings.');
   }
   const values = input as Record<string, unknown>;
-  const options = {} as Settings;
-  for (const key of Object.keys(limits) as (keyof Settings)[]) {
+  const method = Object.hasOwn(values, 'method') ? values.method : 'mcmc';
+  if (method !== 'mcmc' && method !== 'gd' && method !== 'adam') {
+    throw new Error('Choose mcmc, gd or adam.');
+  }
+  const options = {method} as Settings;
+  for (const key of Object.keys(limits) as NumericSetting[]) {
     const [initial, min, max] = limits[key];
     const value = Object.hasOwn(values, key) ? values[key] : initial;
     if (typeof value !== 'number' || !(min <= value && value <= max)) {
@@ -135,12 +142,43 @@ function move({edge, ratio, width}: Opening, shared: Edge[], delta: number): Ope
   return {edge: next, ratio: forward ? limit : 1 - limit, width};
 }
 
+// Differentiate in normalized distance, not wall ratios. Every probe starts
+// from the same placement and trips. The browser allows one door per pair.
+function gradientStep(floor: Floor, samples: Point[], options: Settings, current: Opening[],
+                      score: number, step: number, rate: number, m: number[], v: number[]) {
+  return current.map((door, i) => {
+    const span = length(door.edge), margin = door.width / (2 * span);
+    const clamp = (r: number) => Math.max(margin, Math.min(1 - margin, r));
+    function probe(delta: number): [number, number] {
+      const ratio = clamp(door.ratio + delta / span);
+      const distance = (ratio - door.ratio) * span;
+      if (Math.abs(distance) <= 1e-12) return [0, score];
+      const trial = current.slice();
+      trial[i] = {...door, ratio};
+      const value = evaluate(floor, trial, samples).score;
+      return Number.isFinite(value) ? [distance, value] : [0, score];
+    }
+    const [left, a] = probe(-options.difference_step);
+    const [right, b] = probe(options.difference_step);
+    const gradient = right > left ? (b - a) / (right - left) : 0;
+    let direction = gradient;
+    if (options.method === 'adam') {
+      m[i] = 0.9 * m[i] + 0.1 * gradient;
+      v[i] = 0.999 * v[i] + 0.001 * gradient ** 2;
+      direction = (m[i] / (1 - 0.9 ** step)) / (Math.sqrt(v[i] / (1 - 0.999 ** step)) + 1e-8);
+    }
+    return {...door, ratio: clamp(door.ratio - rate * direction / span)};
+  });
+}
+
 export function* optimize(floor: Floor, options: Settings): Generator<Frame | {result: View}> {
   if (floor.message) throw new Error(floor.message);
   const rng = new RandomState(options.seed);
   const samples = sample(floor.triangles, options.samples, rng);
   let current = floor.doors.map(door => ({...door}));
-  const shared = current.map(door => sharedEdges(floor, door));
+  const mcmc = options.method === 'mcmc';
+  const shared = mcmc ? current.map(door => sharedEdges(floor, door)) : [];
+  const m = current.map(() => 0), v = current.map(() => 0);
   let score = evaluate(floor, current, samples).score;
   if (!Number.isFinite(score)) {
     throw new Error('Check door and entrance positions before optimizing.');
@@ -148,13 +186,17 @@ export function* optimize(floor: Floor, options: Settings): Generator<Frame | {r
   let best = current, bestScore = score;
   let temperature = options.temperature;
   for (let step = 1; step <= options.iterations; step++) {
-    const sigma = options.sigma * options.decay ** (step - 1);
+    const decay = options.decay ** (step - 1);
+    const sigma = options.sigma * decay, rate = options.learning_rate * decay;
     // Proposals are fresh records: rejection leaves current and best intact.
-    const candidate = current.map((door, i) => move(door, shared[i], rng.normal() * sigma));
+    const candidate = mcmc
+      ? current.map((door, i) => move(door, shared[i], rng.normal() * sigma))
+      : gradientStep(floor, samples, options, current, score, step, rate, m, v);
     const {score: trial, paths} = evaluate(floor, candidate, samples);
     const delta = trial - score;
-    const probability = delta <= 0 ? 1 : Math.exp(-delta / temperature);
-    const accepted = rng.random() < probability; // Draw even for improvements.
+    const accepted = mcmc
+      ? rng.random() < (delta <= 0 ? 1 : Math.exp(-delta / temperature))
+      : Number.isFinite(trial) && (options.method === 'adam' || delta <= 0);
     if (accepted) {
       current = candidate;
       score = trial;
@@ -164,7 +206,8 @@ export function* optimize(floor: Floor, options: Settings): Generator<Frame | {r
       }
     }
     yield {
-      step, temperature, sigma, score: bestScore, trial: Number.isFinite(trial) ? trial : null,
+      step, ...(mcmc ? {temperature, sigma} : {learning_rate: rate}),
+      score: bestScore, trial: Number.isFinite(trial) ? trial : null,
       accepted, positions: positions(floor, candidate), routes: screenPaths(floor, preview(paths)),
     };
     temperature *= options.cooling;

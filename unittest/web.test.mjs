@@ -92,10 +92,32 @@ test('invalid plans and settings are rejected without poisoning future edits', (
   assert.throws(() => prepare({...plan, doors:[plan.doors[0],plan.doors[0]]}), /one door/);
   assert.throws(() => prepare({...plan, entrance:[3,3]}), /exterior/);
   assert.throws(() => run('example',{index:'../configs.toml'}), /gallery/);
-  for (const settings of [{iterations:0},{seed:1.1},{samples:1001},{sigma:NaN},{unknown:true}]) {
+  for (const settings of [{iterations:0},{seed:1.1},{samples:1001},{sigma:NaN},{unknown:true},
+                          {method:'unknown'},{learning_rate:0},{difference_step:NaN}]) {
     assert.throws(() => run('prepare',{plan, settings}));
   }
   assert.ok(prepare(plan).metrics.score > 0);
+});
+
+test('gradient methods keep the same trips, show updates rather than probes, and restore the best', () => {
+  const [view] = run('example',{index:'twin-studios'});
+  for (const method of ['gd','adam']) {
+    const settings = {method, iterations:12, learning_rate:0.025, decay:0.98};
+    const [{before}, ...frames] = run('optimize',{plan:view.plan,settings});
+    const {result} = frames.pop();
+    assert.deepEqual(before,view);
+    assert.equal(frames.length,settings.iterations);
+    for (const [i,frame] of frames.entries()) {
+      assert.equal(frame.learning_rate,settings.learning_rate * settings.decay ** i);
+      assert.equal(frame.temperature,undefined);
+      assert.equal(frame.positions[0][0],5);
+      const plan = {...view.plan, doors:[{...view.plan.doors[0],at:frame.positions[0]}]};
+      assert.ok(Math.abs(prepare(plan).metrics.score - frame.trial) < 1e-8);
+    }
+    assert.ok(result.metrics.score < before.metrics.score);
+    assert.equal(result.metrics.score,Math.min(...frames.map(frame => frame.trial)));
+    assert.deepEqual(result.plan.entrance,view.plan.entrance);
+  }
 });
 
 test('the browser optimizer feeds the existing streamed playback and replay format', async () => {

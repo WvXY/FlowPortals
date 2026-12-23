@@ -57,8 +57,12 @@ def test_boundary_points_and_chunked_batches():
         [(0, 0), (1, 0), (1, 1), (0, 1), (0.5, 0)],
         [(0, 1, 2), (0, 2, 3), (0, 4, 1)],
     )
+    # Force the opposite iteration order. Door centers and other boundary
+    # points must still pick the first-created face in both routing paths.
+    mesh.faces = sorted(mesh.faces, key=lambda f: f.fid, reverse=True)
     points = [Point([0, 0]), Point([0.5, 0.5]), Point([0.3, 0]), Point([2, 1])]
     expected = [mesh.get_point_inside_face(p) for p in points]
+    assert expected == [mesh.get_by_fid(0)] * 3 + [None]
     assert mesh.locate_points(points * 6000) == expected * 6000
     assert mesh.locate_points([]) == []
 

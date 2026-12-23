@@ -194,6 +194,54 @@ def test_parallel_pair_in_a_larger_plan():
     )
 
 
+@pytest.mark.parametrize("method", ["gd", "adam"])
+def test_gradient_updates_preserve_gap_identity_and_entrance(method):
+    plan = twin(4, 2.8)
+    plan["doors"][1].update(width=0.9, hinge=-1)
+    settings = {
+        "method": method,
+        "samples": 30,
+        "iterations": 6,
+        "learning_rate": 0.1,
+    }
+    before = prepare(plan, settings)
+    *frames, final = optimize(plan, settings)
+    assert len(frames) == 6
+    for i, frame in enumerate(frames):
+        assert frame["learning_rate"] == pytest.approx(0.1 * 0.99**i)
+        assert "temperature" not in frame
+        (_, high), (_, low) = frame["positions"]
+        assert high - low >= 1.2 - 1e-8
+        candidate = dict(
+            plan,
+            doors=[
+                dict(d, at=at)
+                for d, at in zip(plan["doors"], frame["positions"])
+            ],
+        )
+        assert prepare(candidate, settings)["metrics"][
+            "score"
+        ] == pytest.approx(frame["trial"])
+    result = final["result"]
+    assert result["plan"]["entrance"] == before["plan"]["entrance"]
+    assert result["plan"]["doors"][1]["hinge"] == -1
+    assert result["metrics"]["score"] == pytest.approx(
+        min(before["metrics"]["score"], *(f["trial"] for f in frames))
+    )
+
+
+def test_colliding_targets_project_together_not_in_ecs_order():
+    study = _Study(twin(5, 1, 3), None, False)
+    system = study.system
+    wall = next(iter(system.walls.values()))
+    targets = {door: ratio for door, ratio in zip(wall.doors, (0.9, 0.5, 0.1))}
+    wall.project(targets)
+    wall.validate(targets)
+    np.testing.assert_allclose(
+        [targets[d] * 6 for d in wall.doors], [1.7, 3, 4.3]
+    )
+
+
 def test_optimization_frames_restore_best_and_preserve_identity():
     plan = twin(4, 1.2)
     plan["doors"][0].update(width=1.3, hinge=-1)

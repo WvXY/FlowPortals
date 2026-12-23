@@ -1,4 +1,5 @@
 from collections import defaultdict
+from contextlib import contextmanager
 
 import numpy as np
 
@@ -121,6 +122,37 @@ class DoorSystem:
             self.manually_load_history(
                 door, door.history["bind_edge"], door.history["ratio"]
             )
+
+    @contextmanager
+    def probe(self, door, delta):
+        """Temporarily slide one door on its wall; yield the actual distance."""
+        if not door.is_active or not door.need_optimization:
+            raise ValueError("Only active, movable doors can be probed.")
+        wall = self.walls.get(door.bind_edge)
+        low, high = wall.limits(door) if wall else door.move_limit
+        original = door.ratio
+        ratio = min(high, max(low, original + delta / door.e_len))
+        distance = (ratio - original) * door.e_len
+        if abs(distance) <= 1e-12 or distance * delta <= 0:
+            yield 0.0
+            return
+        try:
+            self._move_to(door, ratio)
+            yield distance
+        finally:
+            self._move_to(door, original)
+
+    def project_ratios(self, ratios):
+        """Keep a simultaneous update on its walls, in the original order."""
+        doors = self.ecs.doors.values()
+        targets = dict(zip(doors, ratios, strict=True))
+        for wall in self.walls.values():
+            if len(wall.doors) > 1:
+                wall.project(targets)
+        for door in self._movable_doors():
+            low, high = door.move_limit
+            targets[door] = min(high, max(low, targets[door]))
+        return [targets[d] if d.need_optimization else d.ratio for d in doors]
 
     def load_manually(self, edges, ratios):
         if not len(edges) == len(ratios) == len(self.ecs.doors):

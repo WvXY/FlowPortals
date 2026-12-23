@@ -10,7 +10,7 @@ from statistics import median
 import numpy as np
 
 from o_loss_func import evaluate_flow, traffic_loss_func
-from o_optimizer import MHOptimizer
+from o_optimizer import METHODS
 from u_studio import _Floor, _samples, _Study, example
 
 # Outer dimensions, partition endpoints and entrance in metres (screen axes).
@@ -74,16 +74,7 @@ def run_case(
             return 2 * sum(map(traffic_loss_func, paths)) / len(samples)
         return score
 
-    optimizer = MHOptimizer(
-        layout,
-        system,
-        loss,
-        opts["temperature"],
-        study.samples,
-        cooling=opts["cooling"],
-        sigma_decay=opts["decay"],
-        rng=system.rng,
-    )
+    optimizer = study.optimizer(loss)
     best = optimizer.run(opts["iterations"], sigma=opts["sigma"])
     if not isclose(best, loss(layout, study.samples), rel_tol=1e-9):
         raise RuntimeError("The optimizer did not restore the best placement.")
@@ -110,6 +101,7 @@ def run_case(
         np.array(list(map(traffic_loss_func, legacy))) * study.floor.scale
     )
     return {
+        "method": opts["method"],
         "objective": objective,
         "doors": count,
         "width_m": width,
@@ -125,7 +117,7 @@ def run_case(
     }
 
 
-def benchmark(name, seeds, iterations):
+def benchmark(name, seeds, iterations, method="mcmc"):
     floor = _Floor(study_plan(name, 1, 0.9)["walls"])
     validation = _samples(floor.layout, 5001, np.random.RandomState(2026))
     width = 1.1 if name == "twin-studios" else 0.9
@@ -139,7 +131,7 @@ def benchmark(name, seeds, iterations):
                     count,
                     span,
                     objective,
-                    {"seed": seed, "iterations": iterations},
+                    {"seed": seed, "iterations": iterations, "method": method},
                     validation,
                     name=name,
                 )
@@ -166,6 +158,7 @@ def main():
         help="Number of paired training seeds, starting at 0",
     )
     parser.add_argument("--iterations", type=int, default=200)
+    parser.add_argument("--method", choices=METHODS, default="mcmc")
     parser.add_argument(
         "--suite",
         action="store_true",
@@ -178,13 +171,15 @@ def main():
     if not 1 <= args.seeds <= 2026:
         parser.error("Use 1 to 2026 training seeds; seed 2026 is held out.")
     print(
-        "Median held-out distances (m), 5000 trips; misses = longer centroid routes"
+        f"{args.method}: median held-out distances (m), 5000 trips; misses = longer centroid routes"
     )
     print("layout        target doors x width  walk    cross   access  misses")
     if args.suite:
         with ProcessPoolExecutor(max_workers=len(LAYOUTS)) as pool:
             jobs = {
-                name: pool.submit(benchmark, name, args.seeds, args.iterations)
+                name: pool.submit(
+                    benchmark, name, args.seeds, args.iterations, args.method
+                )
                 for name in LAYOUTS
             }
             rows = [
@@ -193,7 +188,9 @@ def main():
                 for row in job.result()
             ]
     else:
-        rows = benchmark("twin-studios", args.seeds, args.iterations)
+        rows = benchmark(
+            "twin-studios", args.seeds, args.iterations, args.method
+        )
     if args.csv:
         with open(args.csv, "w", newline="", encoding="utf-8") as stream:
             writer = csv.DictWriter(

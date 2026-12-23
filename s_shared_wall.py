@@ -54,21 +54,60 @@ class SharedWall:
                     "Doors overlap or leave too little wall between them."
                 )
 
+    def _center_bounds(self, i, j):
+        """Outermost feasible centers of a group, in wall distance units."""
+        left, right = 0, self.length
+        if i:
+            prev = self.doors[i - 1]
+            left = prev.ratio * self.length + prev.d_len / 2 + self.gap
+        if j + 1 < len(self.doors):
+            nxt = self.doors[j + 1]
+            right = nxt.ratio * self.length - nxt.d_len / 2 - self.gap
+        return left + self.doors[i].d_len / 2, right - self.doors[j].d_len / 2
+
+    def limits(self, door):
+        """Feasible ratios when all other openings stay put."""
+        i = self.doors.index(door)
+        left, right = self._center_bounds(i, i)
+        low, high = door.move_limit
+        return max(low, left / self.length), min(high, right / self.length)
+
+    def project(self, targets):
+        """Project simultaneous targets onto the ordered, separated centers."""
+        # Subtract the packed positions: feasible residuals are nondecreasing
+        # between zero and the total free space. Pool adjacent violations to
+        # find the nearest such sequence, without favoring either end.
+        offsets, blocks = [], []
+        left = 0.0
+        for door in self.doors:
+            offset = left + door.d_len / 2
+            offsets.append(offset)
+            left += door.d_len + self.gap
+            total = targets[door] * self.length - offset
+            count = 1
+            while blocks and blocks[-1][0] > total / count:
+                mean, size = blocks.pop()
+                total += mean * size
+                count += size
+            blocks.append((total / count, count))
+        free = self.length - left + self.gap
+        i = 0
+        for mean, count in blocks:
+            shift = max(0.0, min(free, mean))
+            for _ in range(count):
+                door = self.doors[i]
+                targets[door] = (offsets[i] + shift) / self.length
+                i += 1
+
     def slide(self, delta, move, door=None):
         """Reflect a single door or a rigid group within its feasible interval."""
         doors = self.doors
         i, j = 0, len(doors) - 1
         if door is not None:
             i = j = doors.index(door)
-        left, right = 0, self.length
-        if i:
-            prev = doors[i - 1]
-            left = prev.ratio * self.length + prev.d_len / 2 + self.gap
-        if j + 1 < len(doors):
-            nxt = doors[j + 1]
-            right = nxt.ratio * self.length - nxt.d_len / 2 - self.gap
-        lo = left + doors[i].d_len / 2 - doors[i].ratio * self.length
-        hi = right - doors[j].d_len / 2 - doors[j].ratio * self.length
+        left, right = self._center_bounds(i, j)
+        lo = left - doors[i].ratio * self.length
+        hi = right - doors[j].ratio * self.length
         span = hi - lo
         if span <= 1e-12:
             return

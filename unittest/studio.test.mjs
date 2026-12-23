@@ -7,7 +7,7 @@ import {blank} from '../studio/house.js';
 import {clearEntry, doorTransform, drawing, obj, openingAt, partition, projection, roomAt} from '../studio/plan.js';
 import {Playhead} from '../studio/playback.js';
 import {csv, readSearch, results, tripHistogram} from '../studio/search.js';
-import {compact, fromSlider, toSlider, lastTrial} from '../studio/tuning.js';
+import {compact, fromSlider, toSlider, lastTrial, setupTuning} from '../studio/tuning.js';
 
 const plan = blank('West & East', 10, 6);
 const view = {
@@ -171,6 +171,71 @@ test('schedule preview uses the last actual trial, not the next step', () => {
   assert.equal(last.temperature,.01*.99**199);
   assert.equal(last.sigma,.05);
   assert.equal(compact(.00000052),'5.20e-7');
+});
+
+test('selecting optimizers preserves tuning, sends only active fields and reuses trips', () => {
+  // Exercise the form controller without a browser or real local storage.
+  const defaults = {iterations:12,samples:20,seed:7,decay:.99,temperature:.01,cooling:.99,sigma:.05,
+    learning_rate:.02,difference_step:.001};
+  const controls = {}, events = {}, method = {value:'mcmc'}, changes = [];
+  const fields = Object.entries(defaults).map(([name,value]) => controls[name] = {
+    name, value, validity:{valid:true}, get valueAsNumber() { return Number(this.value); },
+  });
+  const group = (search,...names) => ({dataset:{search},querySelectorAll:() => names.map(n => controls[n])});
+  const groups = [group('mcmc','temperature','cooling','sigma'),group('gradient','learning_rate','difference_step')];
+  let saved;
+  const localStorage = {getItem:() => saved ?? null, setItem:(_,value) => { saved = value; }};
+  const form = {
+    ownerDocument:{defaultView:{localStorage},getElementById:id => controls[id] ??= {}},
+    elements:{namedItem:() => method},
+    querySelectorAll:key => ({'input[type=number][name]':fields,'[data-search]':groups,'[data-input]':[]})[key],
+    checkValidity:() => true, addEventListener:(type,listener) => { events[type] = listener; },
+    reset() { method.value='mcmc'; for (const f of fields) f.value = defaults[f.name]; },
+  };
+  const select = value => {
+    method.value = value;
+    events.input({target:{dataset:{}}});
+    events.change();
+  };
+  const read = setupTuning(form,resample => changes.push(resample));
+  const original = read();
+  assert.equal(original.method,'mcmc');
+  assert.ok(!('learning_rate' in original));
+  select('gd');
+  assert.deepEqual(read(),{method:'gd',iterations:12,samples:20,seed:7,decay:.99,learning_rate:.02,difference_step:.001});
+  assert.equal(controls['size-label'].textContent,'Learning rate');
+  controls.learning_rate.value = .035;
+  events.change();
+  select('adam');
+  const adam = read();
+  assert.equal(adam.method,'adam');
+  assert.equal(adam.learning_rate,.035);
+  select('mcmc');
+  assert.deepEqual(read(),original);
+  assert.deepEqual(changes,[false,false,false,false]);
+  assert.equal(JSON.parse(saved).learning_rate,.035);
+  form.reset();
+  const restored = setupTuning(form,() => {});
+  select('adam');
+  assert.deepEqual(restored(),adam);
+  controls.defaults.onclick();
+  assert.deepEqual(restored(),original);
+  assert.equal(JSON.parse(saved).learning_rate,.02);
+});
+
+test('gradient schedules and reports use the learning rate, not temperature', () => {
+  const settings = {method:'adam', learning_rate:0.02, difference_step:0.001, decay:0.95, samples:25, iterations:3};
+  assert.deepEqual(lastTrial(settings), {learning_rate:0.02 * 0.95 ** 2});
+  for (const key of ['learning_rate','difference_step']) {
+    assert.equal(fromSlider(key,toSlider(key,settings[key])),settings[key]);
+  }
+  const view = {metrics:{score:2,walk:5,access:6}};
+  const run = {before:view,after:view,scores:[2,2,2,2],settings};
+  assert.match(results(run),/Flow score · Adam/);
+  assert.match(results(run),/Try another optimizer/);
+  assert.match(results(run),/Learning rate/);
+  assert.doesNotMatch(results(run),/Temperature|undefined/);
+  assert.match(csv(run),/method,adam/);
 });
 
 test('score panel counts every sampled walk, including bends and the longest trip', () => {

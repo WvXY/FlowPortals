@@ -202,18 +202,24 @@ sliders or type exact numbers under **Parameters**. **Reset** restores
 all defaults. The browser remembers the last valid settings. Changes apply to
 the next run, not to a run already playing.
 
-- **Iterations** (1–1,000) determines how many placements to try. **Sample
+- Under **Parameters → Optimizer**, choose **MCMC** (the default) to explore
+  connected walls, or **Gradient descent** or **Adam** to refine positions
+  on the starting walls. The controls change with the selected method.
+  Adjust **Learning rate** and, under **Advanced settings**, **Probe distance**.
+  Both methods use up to two extra score evaluations per door per step.
+- **Iterations** (1–1,000) determines how many updates to try. **Sample
   points** (2–1,000) generate one fewer walking trip than points. Keep the
   sample count and **Random seed** fixed when comparing search parameters.
-- **Temperature** (0.0001–1) controls how readily the search accepts a worse
+- For MCMC, **Temperature** (0.0001–1) controls how readily the search accepts a worse
   score. Its slider is logarithmic so small values are easy to adjust.
-- **Advanced settings** includes a **Cooling factor** for temperature, an
-  **Initial step size** for door movement, **Step decay** and **Random seed**.
+- **Advanced settings** includes **Step decay** and **Random seed**, plus
+  **Cooling factor** and **Initial step size** for MCMC.
   A factor of 0.99 reduces the corresponding value by 1% after each trial;
   1 keeps it constant. The preview shows the first and last trial values.
-- During playback, check the temperature and step size for the displayed trial.
-  In **Compare**, expand **Run settings** to review the exact inputs. These
-  are also saved in the comparison CSV.
+- Playback and **Compare** show which optimizer ran. Select **Try another
+  optimizer** to return to the original plan without applying the result.
+  Keep the same seed and sample count to reuse the trips. **Run settings**
+  and the comparison CSV include only the inputs used by that optimizer.
 
 ### Import formats
 
@@ -237,6 +243,8 @@ Editing walls removes the furnished example's decorations.
 python e_multi_optimize.py --case 2 --orbit  # Animated camera, as in the demo
 python e_multi_optimize.py --flat --mesh     # Top view, triangles visible
 python e_benchmark.py --case 1               # No GUI required
+python e_benchmark.py --method all --case 1 --iterations 30  # Same trips, all methods
+python e_multi_optimize.py --method adam --case 1            # Or --method gd
 python e_benchmark.py --repeat 3             # Median time for each case
 ```
 
@@ -292,7 +300,9 @@ for door in optimizer.system.ecs.doors.values():
         print(door.bind_edge.eid, door.ratio, center)
 ```
 
-`run()` restores the best placement. The printed centers are normalized XY
+Pass `method="gd"` or `method="adam"` to `create_optimizer` to switch methods
+without editing the config. `sigma` is only used by MCMC. `run()` restores the
+best placement. The printed centers are normalized XY
 coordinates, not the original OBJ units. For custom layouts, parameter tuning,
 scoring rules and the interactive API, see the [optimization guide](docs/optimization.md).
 
@@ -300,7 +310,7 @@ scoring rules and the interactive API, see the [optimization guide](docs/optimiz
 
 | Command | Result |
 | --- | --- |
-| `python e_single_optimize.py` | Optimize one door at constant temperature and plot sample paths. |
+| `python e_single_optimize.py` | Optimize one door and plot sample paths. Defaults to constant-temperature MCMC; also accepts `--method gd` or `--method adam`. |
 | `python e_shared_wall.py` | Compare one, two and three doors on the same wall using [held-out walks](docs/shared-wall.md). Add `--suite` for five other layouts with 0.9 m doors. |
 | `python e_ground_truth.py` | Sweep a door along a wall and write `2r1d_loss.svg` and `loss_func_plot.svg`. |
 | `python e_debug_draw.py` | Write a geometry-ID animation to `results/dbg-<case>.gif`. This can replace an existing GIF. |
@@ -311,9 +321,9 @@ Run `python -m pytest -q` from the repository root. The suite covers every
 bundled floor plan, routing parity, reversible door edits, optimization and
 headless rendering. Use `MPLBACKEND=Agg` on a machine without a display.
 Run `npm test` with Node.js 24 for the editor and TypeScript engine tests.
-With the Python environment active, `npm run test:parity` compares the full
-200-step search, including routes, door placements and scores, across the nine
-Studio plans. See [the web build notes](docs/cloudflare.md#maintaining-the-browser-engine)
+With the Python environment active, `npm run test:parity` compares routes,
+door placements and scores across both engines for 200 MCMC steps on all nine
+Studio plans, plus shorter GD and Adam runs on the five-room plan. See [the web build notes](docs/cloudflare.md#maintaining-the-browser-engine)
 for instructions to regenerate the WebAssembly module and example data.
 Format Python with Black using `--line-length=80 --preview`.
 
@@ -322,7 +332,7 @@ Format Python with Black using `--line-length=80 --preview`.
 | `g_*` | Half-edge mesh, point location, navigation and path simplification |
 | `f_*` | Rooms, floor plans and adjacency |
 | `s_*` | Door components, movement and reversible mesh edits |
-| `o_*` | Objectives and Metropolis-Hastings search |
+| `o_*` | Objectives, Metropolis-Hastings, projected gradient descent and Adam |
 | `e_setup.py` | Shared layout, door and sample construction |
 | `e_studio.py`, `u_studio.py` | Local Python server and editable plan model |
 | `studio/` | Shared editor, maps and playback |
