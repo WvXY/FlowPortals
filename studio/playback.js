@@ -26,9 +26,10 @@ export class Playhead {
     if (this.paused) return false;
     if (this.restored) {
       this.hold += elapsed;
-      return this.hold >= 1200;
+      return this.hold >= (speed==='live' ? 300 : 1200);
     }
-    this.position = Math.min(available, this.position + elapsed*speed/this.interval);
+    // Live follows the newest complete trial. All trials stay in the replay.
+    this.position = speed==='live' ? available : Math.min(available, this.position + elapsed*speed/this.interval);
     return false;
   }
 }
@@ -69,37 +70,49 @@ export class Playback {
     listen('timeline','input',e => this.seek(e.target.valueAsNumber));
     listen('show-best','click',() => this.close(true));
     listen('stop-run','click',() => this.close(false));
+    const speed = $('speed');
+    if (this.replay && speed.value==='live') speed.value = '1';
+    speed.querySelector('[value="live"]').disabled = this.replay;
     $('timeline').max = this.clock.total+1;
     $('chart-end').textContent = `Step ${this.clock.total}`;
     this.controls();
     this.paint();
-    this.request = requestAnimationFrame(now => this.tick(now));
+    this.wake();
     if (this.replay) return;
     try {
       const result = await runSearch(this.view.plan,this.settings,signal,frame => {
         this.frames[frame.step] = frame;
         if (this.clock.index < frame.step) $('next-step').disabled = false;
+        this.wake();
       });
       if (signal.aborted) return;
       this.result = result;
       this.frames = result.frames;
       this.controls();
+      this.wake();
     } catch (error) {
       if (!signal.aborted) this.close(false,error);
     }
   }
 
+  wake() {
+    if (this.request != null || this.clock.paused || this.controller.signal.aborted) return;
+    this.request = requestAnimationFrame(now => this.tick(now));
+  }
+
   tick(now) {
+    this.request = null;
+    if (this.clock.paused) return;
     // Don't race through the animation after a background tab becomes visible.
     const elapsed = Math.min(100,now-(this.last ?? now));
     this.last = now;
     const previous = this.clock.position;
-    if (this.clock.advance(elapsed,Number($('speed').value),this.frames.length-1)) {
+    if (this.clock.advance(elapsed,$('speed').value,this.frames.length-1)) {
       this.close(true);
       return;
     }
     if (this.clock.position !== previous) this.paint();
-    this.request = requestAnimationFrame(t => this.tick(t));
+    if (this.clock.position < this.frames.length-1 || this.clock.restored) this.wake();
   }
 
   seek(index) {
@@ -113,6 +126,8 @@ export class Playback {
     if (!this.clock.paused) return this.seek(this.clock.index);
     if (this.clock.restored) this.clock.position = 0;
     this.clock.paused = false;
+    this.last = null;
+    this.wake();
     this.controls();
     this.paint();
   }
@@ -132,10 +147,11 @@ export class Playback {
     const {index,position,total} = this.clock;
     const frame = this.frames[index];
     // Analysis colors and paths describe exact trials, never interpolated doors.
-    const mapped = this.maps.active(this.view);
+    const mapped = this.maps.active(this.view), routes = $('routes').checked;
+    if (!redraw && this.displayed === frame && (mapped || routes)) return;
     if (redraw || (mapped && this.displayed !== frame)) this.maps.render([this.view],frame);
     const fraction = mapped ? 0 : Math.max(0, (position-index-.25)/.75);
-    moveDoors($('drawing'),this.view,frame,this.frames[index+1],fraction,$('routes').checked);
+    moveDoors($('drawing'),this.view,frame,this.frames[index+1],fraction,routes);
     if (this.displayed === frame) return;
     this.displayed = frame;
     const improved = index > 0 && frame.score < this.frames[index-1].score;

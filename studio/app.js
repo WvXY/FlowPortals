@@ -1,6 +1,6 @@
 import {icon, renderIcons} from './icons.js';
 import {blank, maple} from './house.js';
-import {clamp, clearEntry, drawing, escape, highlight, nearest, obj, openingAt, partition, roomAt} from './plan.js';
+import {clamp, clearEntry, dragOpening, drawing, escape, highlight, nearest, obj, openingAt, partition, projection, roomAt} from './plan.js';
 import {request, results, csv} from './search.js';
 import {Playback} from './playback.js';
 import {setupTuning} from './tuning.js';
@@ -64,6 +64,10 @@ function draw() {
   if (player) player.paint(true);
   else maps.render(items,null,!!options.drag);
   $('route-key').hidden = !options.routes || !current.routes.length;
+  updateZoom();
+}
+
+function updateZoom() {
   $('percent').textContent = `${Math.round(camera.zoom*100)}%`;
   $('minus').disabled = camera.zoom <= .5;
   $('plus').disabled = camera.zoom >= 4;
@@ -72,12 +76,28 @@ function draw() {
 new ResizeObserver(draw).observe(host);
 $('display').onchange = draw;
 
-function fit() { camera.zoom = 1; camera.pan = [0,0]; draw(); }
+// A camera change doesn't affect walls, maps or labels. Update the world
+// transform once per paint, even when several pointer events arrive together.
+let cameraFrame;
+function moveCamera() {
+  if (cameraFrame || !current) return;
+  cameraFrame = requestAnimationFrame(() => {
+    cameraFrame = null;
+    const options = {...camera, compare:comparing, dimensions:$('dimensions').checked, mapped:maps.active(current)};
+    for (const sheet of host.children) {
+      const {transform} = projection(current,sheet.clientWidth,sheet.clientHeight,options);
+      sheet.querySelector('.world').setAttribute('transform',transform);
+    }
+    updateZoom();
+  });
+}
+function resetCamera() { camera.zoom = 1; camera.pan = [0,0]; }
+function fit() { resetCamera(); moveCamera(); }
 function zoom(factor, anchor=[0,0]) {
   const next = clamp(camera.zoom*factor,.5,4);
   camera.pan = camera.pan.map((x,i) => anchor[i] + (x-anchor[i])*next/camera.zoom);
   camera.zoom = next;
-  draw();
+  moveCamera();
 }
 $('plus').onclick = () => zoom(1.2);
 $('minus').onclick = () => zoom(1/1.2);
@@ -134,7 +154,7 @@ function remember(view, reset=false) {
   comparing = false;
   current = view;
   selection = null;
-  if (reset) { setTool('select'); fit(); }
+  if (reset) { setTool('select',false); resetCamera(); }
   save();
   render();
 }
@@ -144,8 +164,8 @@ function restore(from,to) {
   to.push(current);
   current = from.pop();
   comparison = null;
-  setTool('select');
-  fit(); save(); render(); refreshSamples();
+  setTool('select',false);
+  resetCamera(); save(); render(); refreshSamples();
 }
 $('undo').onclick = () => restore(undo, redo);
 $('redo').onclick = () => restore(redo, undo);
@@ -193,8 +213,8 @@ function showComparison(value) {
     return;
   }
   comparing = value;
-  setTool('select');
-  fit(); render();
+  setTool('select',false);
+  resetCamera(); render();
   document.querySelector('aside').scrollTop = 0;
   $('workspace').scrollIntoView({block:'nearest'});
 }
@@ -205,7 +225,7 @@ function startPlayback(replay) {
   if (busy || !current?.metrics) return;
   closeMenus();
   comparing = false;
-  setTool('select');
+  setTool('select',false);
   busy = true;
   player = new Playback(current, replay?.settings ?? settings(), replay, maps, (result,compare,error) => {
     player = null;
@@ -217,14 +237,14 @@ function startPlayback(replay) {
     else render();
     if (error) failure(error);
   });
-  fit(); render();
+  resetCamera(); render();
   document.querySelector('aside').scrollTop = 0;
   $('workspace').scrollIntoView({block:'nearest'});
   player.start();
 }
 form.onsubmit = e => { e.preventDefault(); startPlayback(); };
 
-function setTool(next) {
+function setTool(next,redraw=true) {
   tool = next;
   selection = null;
   gesture = null;
@@ -239,7 +259,7 @@ function setTool(next) {
   $('hint').textContent = instructions[next] || '';
   $('rotate').hidden = tool !== 'wall';
   host.style.cursor = next === 'select' ? '' : 'crosshair';
-  inspector(); draw();
+  if (redraw) { inspector(); draw(); }
 }
 
 function inspector() {
@@ -365,12 +385,15 @@ host.onpointermove = e => {
     const entry = g.index === 'entry', door = current.plan.doors[g.index];
     const match = openingAt(current,coordinates(e),entry,door?.width,door?.at);
     if (!match) return;
+    const first = !g.drag;
     g.drag = {door:g.index,at:match.at};
+    if (first) draw(); // hide route/map overlays until the edit is evaluated
+    else dragOpening(host,current,g.drag);
   } else if (g.onlyPan || tool === 'select') {
     camera.pan = [g.pan[0]+dx,g.pan[1]+dy];
     host.style.cursor = 'grabbing';
-  } else return preview(coordinates(e));
-  draw();
+    moveCamera();
+  } else preview(coordinates(e));
 };
 host.onpointerup = async e => {
   if (!gesture || !e.isPrimary) return;
@@ -379,11 +402,12 @@ host.onpointerup = async e => {
   host.style.cursor = tool === 'select' ? '' : 'crosshair';
   if (g.onlyPan) return;
   if (g.drag) {
-    await edit(plan => {
+    const applied = await edit(plan => {
       if (g.index === 'entry') plan.entrance = g.drag.at;
       else plan.doors[g.index].at = g.drag.at;
     });
-    return draw();
+    if (!applied) draw();
+    return;
   }
   if (tool !== 'select') {
     host.querySelector('.preview').innerHTML = '';

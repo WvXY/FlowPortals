@@ -94,3 +94,18 @@ test('SVG can carry a map, legend, mesh and sample points below walls and doors'
   assert.equal(svg.match(/fill="#27366a"/g).length,3);
   assert.doesNotMatch(svg,/undefined|NaN/);
 });
+
+
+test('reused pixels clear unreachable regions and changing the entry invalidates its start', () => {
+  const grid = gridFor(partitioned(),60);
+  const a = distanceField(grid,grid.links,[0,3]);
+  const b = distanceField(grid,grid.links,[10,3]);
+  assert.notEqual(a.start,b.start);
+  const pixels = colorize({...a,mode:'gradient'},12);
+  assert.equal(pixels[a.start*4+3],255);
+  const reused = colorize({...b,mode:'gradient'},12,pixels);
+  assert.equal(reused,pixels);
+  assert.equal(pixels[a.start*4+3],0);
+  assert.equal(pixels[b.start*4+3],255);
+  assert.deepEqual(reused,colorize({...b,mode:'gradient'},12));
+});

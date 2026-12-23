@@ -454,6 +454,10 @@ class _Study:
         }
         if not message:
             self.samples = _samples(floor.layout, self.options["samples"], rng)
+            trips = len(self.samples) - 1
+            self.preview = np.linspace(
+                0, trips - 1, min(10, trips), dtype=int
+            ).tolist()
             system.activate_all()
 
     def positions(self):
@@ -464,8 +468,11 @@ class _Study:
         ]
 
     def routes(self, paths):
-        indices = np.linspace(0, len(paths) - 1, min(10, len(paths)), dtype=int)
-        return [[self.floor.screen(p.xy) for p in paths[i]] for i in indices]
+        if not paths:
+            return []
+        return [
+            [self.floor.screen(p.xy) for p in paths[i]] for i in self.preview
+        ]
 
     def snapshot(self):
         floor = self.floor
@@ -492,7 +499,9 @@ class _Study:
             self.result["traffic"] = [
                 [floor.screen(p.xy) for p in path] for path in paths
             ]
-            self.result["routes"] = self.routes(paths)
+            self.result["routes"] = [
+                self.result["traffic"][i] for i in self.preview
+            ]
         return self.result
 
 

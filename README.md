@@ -65,6 +65,8 @@ external services or additional packages are required. Choose another port with
    wall. Drag the background to pan; use the wheel to zoom or `F` to fit.
 3. Choose **Optimize doors** to watch each trial on the plan. Pause with `Space`,
    use `←` and `→` to inspect a step, drag the timeline, or change playback speed.
+   Choose **Live** in the speed menu to follow the newest computed placement
+   without waiting for the animation. All steps are still available in Replay.
    The search can finish in the background while playback is paused. The chart
    shows both trial and best scores. **Walking routes** shows exact paths at
    each trial instead of interpolating between placements. Rejected moves are

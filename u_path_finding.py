@@ -1,4 +1,6 @@
 import heapq
+from dataclasses import dataclass
+from itertools import pairwise
 from math import dist, inf
 
 from g_primitives import Face
@@ -8,28 +10,40 @@ def euclidean_distance(a, b):
     return dist(a.xy, b.xy)
 
 
-def corridor_finder(faces):
-    """Prepare a face-to-face router for one fixed mesh state.
+@dataclass(slots=True, eq=False)
+class _Branch:
+    face: Face
+    parent: "_Branch | None" = None
+    depth: int = 0
+    up: object = None
+    down: object = None
 
-    In a connected, acyclic mesh there's exactly one corridor per pair.
-    Otherwise retain A* and compute each face's centroid only once.
+
+def corridor_finder(faces, *, portal=None):
+    """Route faces, optionally returning oriented portal data instead of faces.
+
+    On trees, store both crossing directions once, not once per trip. Keep
+    all state local to this evaluation: a proposal can change the mesh.
     """
-    tree = _root_tree(faces)
+    tree = _root_tree(faces, portal)
     if tree is not None:
-        parents, depths = tree
 
         def route(start, end):
             if start is None or end is None:
                 return None
+            a, b = tree[start], tree[end]
             left, right = [], []
-            while start is not end:
-                if depths[start] >= depths[end]:
-                    left.append(start)
-                    start = parents[start]
+            while a is not b:
+                if a.depth >= b.depth:
+                    left.append(a.up)
+                    a = a.parent
                 else:
-                    right.append(end)
-                    end = parents[end]
-            return left + [start] + right[::-1]
+                    right.append(b.down)
+                    b = b.parent
+            if portal is None:
+                left.append(a.face)
+            left.extend(reversed(right))
+            return left
 
         return route
 
@@ -38,32 +52,41 @@ def corridor_finder(faces):
     def distance(a, b):
         return dist(centers[a], centers[b])
 
-    return lambda start, end: a_star(start, end, distance)[0]
+    def route(start, end):
+        path = a_star(start, end, distance)[0]
+        if path is None or portal is None:
+            return path
+        return [portal(a.get_shared_edge(b)) for a, b in pairwise(path)]
+
+    return route
 
 
-def _root_tree(faces):
+def _root_tree(faces, portal):
     if not faces:
         return None
-    root = next(iter(faces))
-    parents = {root: None}
-    depths = {root: 0}
+    root = _Branch(next(iter(faces)))
+    nodes = {root.face: root}
     stack = [root]
     while stack:
-        face = stack.pop()
-        for edge in face.edges:
+        node = stack.pop()
+        for edge in node.face.edges:
             if edge.twin is None or edge.is_blocked:
                 continue
             neighbor = edge.twin.face
             if edge.twin.is_blocked:
                 return None  # Not an undirected passage.
-            if neighbor is parents[face]:
+            if node.parent is not None and neighbor is node.parent.face:
                 continue
-            if neighbor in parents:
+            if neighbor in nodes:
                 return None  # Cycle: corridor choice requires a search.
-            parents[neighbor] = face
-            depths[neighbor] = depths[face] + 1
-            stack.append(neighbor)
-    return (parents, depths) if len(parents) == len(faces) else None
+            child = _Branch(neighbor, node, node.depth + 1)
+            if portal is None:
+                child.up = child.down = neighbor
+            else:
+                child.up, child.down = portal(edge.twin), portal(edge)
+            nodes[neighbor] = child
+            stack.append(child)
+    return nodes if len(nodes) == len(faces) else None
 
 
 def a_star(start: Face | None, end: Face | None, dist_func=None):

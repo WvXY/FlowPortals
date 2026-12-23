@@ -8,6 +8,7 @@ from e_setup import make_sample_points
 from g_navmesh import NavMesh
 from g_primitives import Point
 from o_loss_func import mean_path_loss, traffic_loss_func
+from u_path_finding import a_star, corridor_finder
 
 
 @pytest.mark.parametrize("case_id", [0, 1, 2])
@@ -31,6 +32,21 @@ def test_batched_routes_match_scalar_routes_across_door_moves(case_id):
         check_routes()
         system.reject()
         np.testing.assert_allclose(check_routes(), original)
+
+
+@pytest.mark.parametrize("case_id", [0, 2])
+def test_prepared_portals_follow_the_directed_face_path(case_id):
+    optimizer, _ = create_optimizer(case_id)
+    mesh = optimizer.layout
+    faces = sorted(mesh.faces, key=lambda face: face.fid)
+    route = corridor_finder(faces)
+    portals = corridor_finder(faces, portal=lambda edge: (edge.ori, edge.to))
+    for a in faces[::3]:
+        for b in faces[::3]:
+            expected, _ = a_star(a, b)
+            assert route(a, b) == expected
+            assert portals(a, b) == mesh.get_portals(expected)
+    assert portals(None, faces[0]) is None
 
 
 def test_boundary_points_and_chunked_batches():

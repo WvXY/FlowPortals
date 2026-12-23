@@ -31,14 +31,24 @@ class NavMesh(Mesh):
             return []
         points = list(dict.fromkeys(p for pair in pairs for p in pair))
         locations = dict(zip(points, self.locate_points(points)))
-        route = corridor_finder(self.faces)
+        # Funnel tests are scalar. Unbox NumPy coordinates once per mesh
+        # vertex rather than repeatedly indexing arrays at every turn.
+        corners = {v: _corner(v) for v in self.verts}
+
+        def portal(edge):
+            return corners[edge.ori], corners[edge.to]
+
+        route = corridor_finder(self.faces, portal=portal)
         corridors = {}
         paths = []
         for start, end in pairs:
             key = locations[start], locations[end]
             if key not in corridors:
                 corridors[key] = route(*key)
-            paths.append(self.simplify(corridors[key], start, end))
+            portals = corridors[key]
+            paths.append(
+                None if portals is None else self._funnel(portals, start, end)
+            )
         return paths
 
     def locate_points(self, points):
@@ -110,9 +120,17 @@ class NavMesh(Mesh):
         return portals
 
     def funnel_algorithm(self, tripath, start: Vertex, end: Vertex):
-        raw_portals = self.get_portals(tripath)
-        portals = raw_portals + [(end, end)]
+        portals = [
+            (_corner(a), _corner(b)) for a, b in self.get_portals(tripath)
+        ]
+        return self._funnel(portals, start, end)
 
+    @staticmethod
+    def _funnel(portals, start, end):
+        if not portals:
+            return [start] if start is end else [start, end]
+        start, end = _corner(start), _corner(end)
+        portals = portals + [(end, end)]
         path = [start]
         apex = left = right = start
         apex_index = left_index = right_index = 0
@@ -122,8 +140,8 @@ class NavMesh(Mesh):
             left_pt, right_pt = portals[i]
 
             # right funnel side
-            if triarea2(apex, right, right_pt) <= 0:
-                if apex == right or triarea2(apex, left, right_pt) > 0:
+            if _turn(apex, right, right_pt) <= 0:
+                if apex == right or _turn(apex, left, right_pt) > 0:
                     right = right_pt
                     right_index = i
                 else:
@@ -138,8 +156,8 @@ class NavMesh(Mesh):
                     continue
 
             # left funnel side
-            if triarea2(apex, left, left_pt) >= 0:
-                if apex == left or triarea2(apex, right, left_pt) < 0:
+            if _turn(apex, left, left_pt) >= 0:
+                if apex == left or _turn(apex, right, left_pt) < 0:
                     left = left_pt
                     left_index = i
                 else:
@@ -158,10 +176,19 @@ class NavMesh(Mesh):
         if path[-1] != end:
             path.append(end)
 
-        return path
+        return [corner[2] for corner in path]
+
+
+def _corner(vertex):
+    # Keep the object: distinct vertices can occupy the same coordinates.
+    return float(vertex.pos[0]), float(vertex.pos[1]), vertex
+
+
+def _turn(a, b, c):
+    return (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
 
 
 def triarea2(a, b, c):
     if isinstance(a, Vertex):
         a, b, c = a.pos, b.pos, c.pos
-    return (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+    return _turn(a, b, c)

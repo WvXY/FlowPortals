@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {blank} from '../studio/house.js';
-import {clearEntry, doorTransform, drawing, obj, openingAt, partition, roomAt} from '../studio/plan.js';
+import {clearEntry, doorTransform, drawing, obj, openingAt, partition, projection, roomAt} from '../studio/plan.js';
 import {Playhead} from '../studio/playback.js';
 import {csv, readSearch, results} from '../studio/search.js';
 import {compact, fromSlider, toSlider, lastTrial} from '../studio/tuning.js';
@@ -63,6 +63,29 @@ test('playhead respects the streamed buffer, speed, pause and best-frame hold', 
   assert.equal(clock.advance(clock.interval,1,11),false);
   assert.equal(clock.restored,true);
   assert.equal(clock.advance(1200,1,11),true);
+});
+
+test('live follows computed positions, including pause and the restored best', () => {
+  const clock = new Playhead(200);
+  clock.advance(16,'live',43);
+  assert.equal(clock.index,43);
+  clock.seek(4,43);
+  clock.advance(16,'live',167);
+  assert.equal(clock.index,4);
+  clock.paused = false;
+  clock.advance(16,'live',201);
+  assert.equal(clock.restored,true);
+  assert.equal(clock.advance(300,'live',201),true);
+});
+
+test('camera-only updates match full render transforms without changing the map scale', () => {
+  const options = {zoom:2.5,pan:[-30,51],dimensions:true,mapped:true};
+  const moved = projection(view,550,650,options);
+  const original = projection(view,550,650,{...options,zoom:1,pan:[0,0]});
+  const svg = drawing(view,550,650,options);
+  assert.ok(svg.includes(`transform="${moved.transform}"`));
+  assert.equal(moved.unit,original.unit);
+  assert.notEqual(moved.transform,original.transform);
 });
 
 test('stream and replay keep rejected trials separate from the restored best', async () => {

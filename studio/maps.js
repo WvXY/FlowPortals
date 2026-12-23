@@ -17,19 +17,22 @@ export function sharedPeak(fields) {
   return fields[0].mode==='heat' ? peak : Math.max(.1,Math.ceil(peak*10)/10);
 }
 
-// Convert the scalar field to pixels once per placement. Keeping the bitmap
-// in the SVG gives pan, zoom and standalone exports exactly the same overlay.
-export function colorize(field,peak) {
-  const colors = modes[field.mode].palette.map(hex => hex.slice(1).match(/../g).map(x => parseInt(x,16)));
-  const pixels = new Uint8ClampedArray(field.values.length*4);
-  field.values.forEach((value,i) => {
-    if (!Number.isFinite(value)) return;
+const palettes = Object.fromEntries(Object.entries(modes).filter(([,m]) => m.palette).map(([key,m]) =>
+  [key, m.palette.map(hex => hex.slice(1).match(/../g).map(x => parseInt(x,16)))]));
+
+// The display reuses the same pixel buffer; tests can request a fresh one.
+export function colorize({mode,values},peak,pixels = new Uint8ClampedArray(values.length*4)) {
+  const colors = palettes[mode], heat = mode==='heat';
+  for (let i=0;i<values.length;i++) {
+    const value = values[i];
+    if (!Number.isFinite(value)) { pixels.fill(0,4*i,4*i+4); continue; }
     const t = peak ? clamp(value/peak,0,1) : 0;
-    const s = (field.mode==='heat' ? Math.sqrt(t) : t)*(colors.length-1);
+    const s = (heat ? Math.sqrt(t) : t)*(colors.length-1);
     const a = Math.min(colors.length-2,Math.floor(s));
-    for (let k=0;k<3;k++) pixels[4*i+k] = colors[a][k]+(colors[a+1][k]-colors[a][k])*(s-a);
+    const start = colors[a], end = colors[a+1];
+    for (let k=0;k<3;k++) pixels[4*i+k] = start[k]+(end[k]-start[k])*(s-a);
     pixels[4*i+3] = 255;
-  });
+  }
   return pixels;
 }
 
@@ -47,14 +50,31 @@ function arrows({grid,toward}) {
   return `<g stroke="#242147" stroke-width=".39" opacity=".7" fill="none" stroke-linecap="round" stroke-linejoin="round">${marks}</g>`;
 }
 
-function layer(field,peak,opacity,showArrows) {
-  const {grid} = field;
+// Keep one raster surface per visible plan. PNG encoding is only needed
+// when the user exports a standalone SVG, never in the animation loop.
+function surfaceFor(group,grid) {
+  const foreign = document.createElementNS(group.namespaceURI,'foreignObject');
+  foreign.setAttribute('width',grid.cols);
+  foreign.setAttribute('height',grid.rows);
+  foreign.setAttribute('transform',`translate(${grid.x} ${grid.y}) scale(${grid.dx} ${grid.dy})`);
   const canvas = document.createElement('canvas');
   canvas.width = grid.cols;
   canvas.height = grid.rows;
-  const data = new ImageData(colorize(field,peak),grid.cols,grid.rows);
-  canvas.getContext('2d').putImageData(data,0,0);
-  return `<image x="${grid.x}" y="${grid.y}" width="${grid.w}" height="${grid.h}" preserveAspectRatio="none" opacity="${opacity}" href="${canvas.toDataURL()}"/>${showArrows ? arrows(field) : ''}`;
+  canvas.style.display = 'block';
+  foreign.append(canvas);
+  const directions = document.createElementNS(group.namespaceURI,'g');
+  group.replaceChildren(foreign,directions);
+  const context = canvas.getContext('2d');
+  const image = context.createImageData(grid.cols,grid.rows);
+  return {group,canvas,context,image,directions};
+}
+
+function paint(surface,field,peak) {
+  colorize(field,peak,surface.image.data);
+  surface.context.putImageData(surface.image,0,0);
+  surface.field = field;
+  surface.peak = peak;
+  surface.directions.innerHTML = arrows(field);
 }
 
 function legend(field,peak,preview) {
@@ -68,6 +88,7 @@ function legend(field,peak,preview) {
 export class MapLayers {
   constructor(redraw) {
     this.mode = 'none';
+    this.surfaces = [];
     const menu = $('map-menu');
     const toggle = open => {
       menu.hidden = !open;
@@ -96,45 +117,66 @@ export class MapLayers {
       $('opacity-number').textContent = `${opacity.value}%`;
     };
     setPercent();
-    opacity.oninput = () => { setPercent(); redraw(); };
-    $('arrows').onchange = redraw;
+    opacity.oninput = () => { setPercent(); this.styleLayers(); };
+    $('arrows').onchange = () => this.styleLayers();
     $('drawing').addEventListener('pointermove',e => this.inspect(e));
     $('drawing').addEventListener('pointerleave',() => $('map-value').hidden = true);
   }
 
   active(view) { return this.mode!=='none' && !!view.metrics; }
 
-  render(views,frame=null,drag=false) {
-    const available = !!views[0].metrics, active = this.active(views[0]);
+  styleLayers() {
+    for (const {canvas,directions} of this.surfaces) {
+      canvas.style.opacity = $('map-opacity').valueAsNumber/100;
+      directions.style.display = $('arrows').checked ? '' : 'none';
+    }
+  }
+
+  updateControls(view,drag) {
+    const available = !!view.metrics, active = this.active(view);
     document.querySelector('.key').hidden = active;
     $('map-legend').hidden = !active || drag;
     $('map-settings').hidden = !active;
     $('arrow-control').hidden = this.mode==='heat';
-    $('map-note').textContent = available ? modes[this.mode].note : views[0].message;
+    $('map-note').textContent = available ? modes[this.mode].note : view.message;
     for (const button of document.querySelectorAll('[data-map]')) {
       button.disabled = !available && button.dataset.map!=='none';
       button.setAttribute('aria-pressed',button.dataset.map===(available ? this.mode : 'none'));
     }
-    const groups = document.querySelectorAll('#drawing .field-layer');
-    if (!active || drag) {
+  }
+
+  render(views,frame=null,drag=false) {
+    if (!frame || this.controlView !== views[0] || this.controlMode !== this.mode) {
+      this.updateControls(views[0],drag);
+      this.controlView = views[0];
+      this.controlMode = this.mode;
+    }
+    if (!this.active(views[0]) || drag) {
       this.cache = null;
+      this.surfaces = [];
       $('map-value').hidden = true;
       return;
     }
-    const opacity = $('map-opacity').valueAsNumber/100, showArrows = $('arrows').checked;
-    const key = [this.mode,frame,opacity,showArrows,...views.flatMap(v => [v,v.traffic])];
+    const key = [this.mode,frame,...views.flatMap(v => [v,v.traffic])];
     if (!this.cache || key.length!==this.cache.key.length || key.some((v,i) => v!==this.cache.key[i])) {
       const fields = views.map(view => computeField(view,this.mode,frame));
       const peak = sharedPeak(fields);
-      const layers = fields.map(f => layer(f,peak,opacity,showArrows));
       const [name,scale] = legend(fields[0],peak,!!frame);
-      this.cache = {key,fields,peak,layers,name,scale};
-      $('map-name').textContent = name;
-      $('map-max').textContent = scale;
+      if (this.cache?.name !== name) $('map-name').textContent = name;
+      if (this.cache?.scale !== scale) $('map-max').textContent = scale;
+      this.cache = {key,fields,peak,name,scale};
       $('color-scale').style.background = `linear-gradient(90deg,${modes[this.mode].palette})`;
       $('map-value').hidden = true;
     }
-    groups.forEach((group,i) => group.innerHTML = this.cache.layers[i]);
+    const {fields,peak} = this.cache;
+    const groups = document.querySelectorAll('#drawing .field-layer');
+    this.surfaces.length = groups.length;
+    groups.forEach((group,i) => {
+      if (this.surfaces[i]?.group !== group) this.surfaces[i] = surfaceFor(group,fields[i].grid);
+      const surface = this.surfaces[i];
+      if (surface.field !== fields[i] || surface.peak !== peak) paint(surface,fields[i],peak);
+    });
+    this.styleLayers();
   }
 
   inspect(e) {
@@ -159,13 +201,17 @@ export class MapLayers {
 
   exportOptions() {
     if (!this.cache) return {};
-    const {layers,name,scale} = this.cache;
+    const {name,scale} = this.cache;
+    const {canvas,field} = this.surfaces.at(-1);
+    const {x,y,w,h} = field.grid;
+    const raster = `<image x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none" opacity="${canvas.style.opacity}" href="${canvas.toDataURL()}"/>`;
+    const layer = raster + ($('arrows').checked ? arrows(field) : '');
     const colors = modes[this.mode].palette;
     const stops = colors.map((c,i) => `<stop offset="${i/(colors.length-1)}" stop-color="${c}"/>`).join('');
     const mapKey = `<g transform="translate(750 1064)">
       <linearGradient id="legend">${stops}</linearGradient>
       <text y="-7" font-size="16" fill="#303349">${name} · ${scale}</text>
       <rect x="-145" width="290" height="8" rx="4" fill="url(#legend)"/></g>`;
-    return {mapped:true,layer:layers.at(-1),mapKey};
+    return {mapped:true,layer,mapKey};
   }
 }

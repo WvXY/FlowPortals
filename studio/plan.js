@@ -165,9 +165,9 @@ export function moveDoors(host, view, frame, next, fraction, showRoutes) {
   });
 }
 
-export function drawing(view, width, height, options) {
+export function projection(view, width, height, options) {
   const {x,y,w,h} = bounds(view);
-  const {plan} = view, {compare, zoom, pan, selection, drag} = options;
+  const {compare, zoom, pan} = options;
   const small = width < 600, compact = height < 720, mobile = width < 450;
   const padX = mobile ? 71 : small ? 88 : 122;
   const padY = compare ? (height < 440 ? 150 : 180) : compact ? (mobile ? 191 : 209) : 225;
@@ -176,6 +176,22 @@ export function drawing(view, width, height, options) {
   const scale = fit*zoom, unit = 1/fit;
   const tx = width/2 - (x+w/2)*scale + pan[0] + (options.dimensions ? 10 : 0);
   const ty = (height-footer)/2 - (y+h/2)*scale + pan[1] + (compare ? 0 : 6);
+  return {x,y,w,h,fit,unit,transform:`translate(${tx} ${ty}) scale(${scale})`};
+}
+
+// The wall orientation and the entry arrow can change during a drag. Only
+// replace the moving symbol, leaving the rest of the SVG and its layers alone.
+export function dragOpening(host,view,{door,at}) {
+  const world = host.querySelector('.world');
+  const symbol = world.querySelector(`[data-door="${door}"]`);
+  const spec = {...view.plan.doors[door],at};
+  symbol.outerHTML = opening(view,spec,door,Number(world.dataset.thick),true,Number(world.dataset.unit));
+}
+
+export function drawing(view, width, height, options) {
+  const {plan} = view, {selection,drag} = options;
+  const {x,y,w,h,fit,unit,transform} = projection(view,width,height,options);
+  const small = width < 600, mobile = width < 450;
   const thick = Math.max(Math.max(w,h)*.008,unit*2.5);
   const font = unit * clamp(fit*.29, mobile ? 9 : small ? 11 : 12, 16);
   const surfaces = view.rooms.map(r => {
@@ -190,7 +206,7 @@ export function drawing(view, width, height, options) {
   const mesh = options.mesh ? view.rooms.flatMap(r => r.triangles).map(t => `<path d="M${t.join('L')}Z" stroke="#566787" stroke-opacity=".42" stroke-width="${unit*.75}" fill="none"/>`).join('') : '';
   const points = options.points && view.traffic?.length ? [view.traffic[0][0],...view.traffic.map(path => path.at(-1))].map(p => dot(p,unit*2.6,'#27366a')).join('') : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" text-anchor="middle" font-family="Inter,Roboto,Arial,sans-serif" role="img" aria-label="${escape(plan.name)} floor plan">
-    <g class="world" transform="translate(${tx} ${ty}) scale(${scale})">
+    <g class="world" data-unit="${unit}" data-thick="${thick}" transform="${transform}">
       ${options.dimensions ? dimension(x,y,w,0,unit)+dimension(x,y+h,h,-90,unit) : ''}
       ${surfaces.join('')}
       <g class="field-layer" pointer-events="none">${options.layer || ''}</g>

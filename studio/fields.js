@@ -85,32 +85,52 @@ export function openDoors(view, grid, positions) {
   return links;
 }
 
+// Door proposals do not move the entry. Only reuse the closest cell if it
+// remains reachable and was the nearest even without checking open links.
+const entries = new WeakMap();
+function entryCell(grid,links,entry) {
+  const cached = entries.get(grid);
+  if (cached && cached.x===entry[0] && cached.y===entry[1] && links[cached.start]) return cached;
+  let start = -1, gap = Infinity, nearest = Infinity, closest = -1;
+  for (let i=0;i<grid.count;i++) if (grid.rooms[i]>=0) {
+    const d = Math.hypot(grid.cellX(i)-entry[0],grid.cellY(i)-entry[1]);
+    if (d<nearest) { nearest = d; closest = i; }
+    if (links[i] && d<gap) { start = i; gap = d; }
+  }
+  const result = {x:entry[0],y:entry[1],start,gap};
+  if (start===closest) entries.set(grid,result);
+  return result;
+}
+
 // Shortest walks on the eight-neighbor grid. Keep the next hop to the entry
 // for direction arrows. There is no color for outside or unreachable cells.
 export function distanceField(grid, links, entry) {
-  const {count,rooms,cellX,cellY,stride,costs} = grid;
+  const {count,stride,costs} = grid;
   const values = new Float64Array(count).fill(Infinity);
   const toward = new Int32Array(count).fill(-1);
-  let start = -1, gap = Infinity;
-  for (let i=0;i<count;i++) if (rooms[i]>=0 && links[i]) {
-    const d = Math.hypot(cellX(i)-entry[0],cellY(i)-entry[1]);
-    if (d<gap) { start = i; gap = d; }
-  }
+  const {start,gap} = entryCell(grid,links,entry);
   if (start<0) return {values,toward};
   values[start] = gap;
-  const heap = [[gap,start]];
-  while (heap.length) {
-    const [cost,i] = heap[0], last = heap.pop();
-    if (heap.length) {
+  // Parallel numeric arrays reuse heap slots instead of allocating a pair
+  // for every relaxation. Preserve the original tie order for the arrows.
+  const distances = [gap], cells = [start];
+  let size = 1;
+  while (size) {
+    const cost = distances[0], i = cells[0];
+    size--;
+    if (size) {
+      const last = distances[size];
       let p = 0;
-      while (2*p+1<heap.length) {
+      while (2*p+1<size) {
         let child = 2*p+1;
-        if (child+1<heap.length && heap[child+1][0]<heap[child][0]) child++;
-        if (heap[child][0]>=last[0]) break;
-        heap[p] = heap[child];
+        if (child+1<size && distances[child+1]<distances[child]) child++;
+        if (distances[child]>=last) break;
+        distances[p] = distances[child];
+        cells[p] = cells[child];
         p = child;
       }
-      heap[p] = last;
+      distances[p] = last;
+      cells[p] = cells[size];
     }
     if (cost>values[i]) continue;
     for (let k=0;k<8;k++) if (links[i] & 1<<k) {
@@ -118,12 +138,15 @@ export function distanceField(grid, links, entry) {
       if (next>=values[j]) continue;
       values[j] = next;
       toward[j] = i;
-      let p = heap.length;
-      while (p && heap[(p-1)>>1][0]>next) {
-        heap[p] = heap[(p-1)>>1];
-        p = (p-1)>>1;
+      let p = size++;
+      while (p && distances[(p-1)>>1]>next) {
+        const parent = (p-1)>>1;
+        distances[p] = distances[parent];
+        cells[p] = cells[parent];
+        p = parent;
       }
-      heap[p] = [next,j];
+      distances[p] = next;
+      cells[p] = j;
     }
   }
   return {values,toward,start};
@@ -132,7 +155,7 @@ export function distanceField(grid, links, entry) {
 // Deposit route length (not just waypoints) at sub-cell intervals, then
 // diffuse it across open links only. Never blur straight through a wall.
 export function trafficField(grid, links, paths) {
-  const {x,y,dx,dy,cols,rows,count,rooms,stride} = grid;
+  const {x,y,dx,dy,cols,rows,count,rooms} = grid;
   let values = new Float32Array(count), tmp = new Float32Array(count);
   for (const path of paths) for (let i=1;i<path.length;i++) {
     const [ax,ay] = path[i-1], vx = path[i][0]-ax, vy = path[i][1]-ay;
@@ -146,12 +169,18 @@ export function trafficField(grid, links, paths) {
   }
   for (let pass=0;pass<24;pass++) {
     for (let i=0;i<count;i++) {
+      const v = values[i], mask = links[i];
       let delta = 0;
-      if (links[i]&1) delta += values[i+stride[0]]-values[i];
-      if (links[i]&2) delta += values[i+stride[1]]-values[i];
-      if (links[i]&16) delta += values[i+stride[4]]-values[i];
-      if (links[i]&32) delta += values[i+stride[5]]-values[i];
-      tmp[i] = values[i]+delta*.2;
+      if ((mask & 51) === 51) {
+        // Open interior: four cardinal neighbors, no per-edge tests.
+        delta = (values[i+1]-v)+(values[i+cols]-v)+(values[i-1]-v)+(values[i-cols]-v);
+      } else {
+        if (mask&1) delta += values[i+1]-v;
+        if (mask&2) delta += values[i+cols]-v;
+        if (mask&16) delta += values[i-1]-v;
+        if (mask&32) delta += values[i-cols]-v;
+      }
+      tmp[i] = v+delta*.2;
     }
     [values,tmp] = [tmp,values];
   }
