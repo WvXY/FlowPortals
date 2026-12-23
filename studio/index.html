@@ -84,6 +84,27 @@
       <div class="key">
         <span><em></em>Interior door</span><span><em></em>Entrance</span><span id="route-key" hidden><em></em>Walking route</span>
       </div>
+      <div id="map-legend" hidden>
+        <div class="row"><strong id="map-name"></strong><span id="map-max"></span></div>
+        <div id="color-scale"></div>
+      </div>
+      <div id="map-tools">
+        <button id="maps" aria-label="Maps" aria-expanded="false" aria-controls="map-menu" title="Visualization maps"><i data-icon="layers"></i><span>Maps</span><i data-icon="up"></i></button>
+        <div id="map-menu" hidden>
+          <div class="row"><h2>Maps</h2><button class="square" id="close-maps" aria-label="Close maps"><i data-icon="x"></i></button></div>
+          <button data-map="none" aria-pressed="true"><i data-icon="plan"></i>Floor plan</button>
+          <button data-map="heat" aria-pressed="false"><em></em>Traffic heatmap</button>
+          <button data-map="gradient" aria-pressed="false"><em></em>Entrance gradient</button>
+          <button data-map="detour" aria-pressed="false"><em></em>Detour map</button>
+          <p id="map-note"></p>
+          <div id="map-settings" hidden>
+            <label class="row" for="map-opacity">Opacity <span id="opacity-number">77%</span></label>
+            <input type="range" id="map-opacity" min="10" max="100" value="77">
+            <label class="row" id="arrow-control">Arrows to entrance<input id="arrows" type="checkbox" role="switch" checked></label>
+          </div>
+        </div>
+      </div>
+      <div id="map-value" hidden></div>
       <div id="toast" role="status" hidden></div>
       <div id="drop" hidden>Drop your OBJ or JSON plan here</div>
     </section>
@@ -178,6 +199,8 @@
         <label><i data-icon="sofa"></i>Furniture<input type="checkbox" role="switch" id="furniture" checked></label>
         <label><i data-icon="ruler"></i>Dimensions<input type="checkbox" role="switch" id="dimensions" checked></label>
         <label><i data-icon="route"></i>Walking routes<input type="checkbox" role="switch" id="routes"></label>
+        <label><i data-icon="dots"></i>Sample points<input type="checkbox" role="switch" id="points"></label>
+        <label><i data-icon="mesh"></i>Navigation mesh<input type="checkbox" role="switch" id="mesh"></label>
       </section>
     </aside>
   </main>

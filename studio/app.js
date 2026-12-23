@@ -4,6 +4,7 @@ import {clamp, clearEntry, drawing, escape, highlight, nearest, obj, openingAt, 
 import {request, results, csv} from './search.js';
 import {Playback} from './playback.js';
 import {setupTuning} from './tuning.js';
+import {MapLayers} from './maps.js';
 
 renderIcons();
 
@@ -12,6 +13,7 @@ const all = selector => document.querySelectorAll(selector);
 const host = $('drawing'), modal = $('modal'), form = $('options');
 const undo = [], redo = [];
 const camera = {zoom:1, pan:[0,0]};
+const maps = new MapLayers(draw);
 let current, comparison, player, comparing = false, busy = false;
 let tool = 'select', selection, gesture, vertical = true, toastTimer;
 
@@ -51,7 +53,7 @@ function displayOptions() {
 function draw() {
   if (!current) return;
   const items = comparing ? [comparison.before, comparison.after] : [current];
-  const options = {...displayOptions(), ...camera, compare:comparing, selection, drag:gesture?.drag};
+  const options = {...displayOptions(), ...camera, compare:comparing, selection, drag:gesture?.drag, mapped:maps.active(current)};
   const sheets = host.querySelectorAll('.sheet');
   if (sheets.length !== items.length) host.innerHTML = '<div class="sheet"></div>'.repeat(items.length);
   items.forEach((item,i) => {
@@ -59,7 +61,8 @@ function draw() {
     const title = comparing ? `<div class="sheet-title">${i ? 'Optimized' : 'Original'}<strong>${item.metrics.score.toFixed(3)}</strong></div>` : '';
     sheet.innerHTML = title + drawing(item, sheet.clientWidth, sheet.clientHeight, options);
   });
-  player?.paint();
+  if (player) player.paint(true);
+  else maps.render(items,null,!!options.drag);
   $('route-key').hidden = !options.routes || !current.routes.length;
   $('percent').textContent = `${Math.round(camera.zoom*100)}%`;
   $('minus').disabled = camera.zoom <= .5;
@@ -105,6 +108,7 @@ function render() {
   $('connect').hidden = rooms.length < 2;
   $('furniture').parentElement.hidden = !plan.furnished;
   $('routes').parentElement.hidden = !!message;
+  $('points').parentElement.hidden = !!message;
   document.body.classList.toggle('comparing',comparing);
   document.body.classList.toggle('playing',!!player);
   $('playback').hidden = $('transport').hidden = !player;
@@ -174,6 +178,7 @@ async function refreshSamples() {
     const latest = settings();
     if (source === current && opts.samples === latest.samples && opts.seed === latest.seed) {
       current.routes = view.routes;
+      current.traffic = view.traffic;
       current.metrics = view.metrics;
       draw();
     }
@@ -202,7 +207,7 @@ function startPlayback(replay) {
   comparing = false;
   setTool('select');
   busy = true;
-  player = new Playback(current, replay?.settings ?? settings(), replay, (result,compare,error) => {
+  player = new Playback(current, replay?.settings ?? settings(), replay, maps, (result,compare,error) => {
     player = null;
     busy = false;
     gesture = null;
@@ -432,7 +437,7 @@ function download(type) {
   const view = comparing ? comparison.after : current;
   const data = {
     json: () => JSON.stringify(view.plan,null,2), obj: () => obj(view.plan), csv: () => csv(comparison),
-    svg: () => drawing(view,1500,1100,{...displayOptions(),zoom:1,pan:[0,0]}),
+    svg: () => drawing(view,1500,1100,{...displayOptions(),...maps.exportOptions(),zoom:1,pan:[0,0]}),
   }[type]();
   const link = document.createElement('a');
   link.download = view.plan.name + (comparing ? '-optimized' : '') + '.' + type;
@@ -444,6 +449,7 @@ function download(type) {
 $('help').onclick = () => dialog('Using FlowPortals', `<h3>Start a plan</h3><p>Use New plan for a rectangle, import a file, or choose an example from the plan name menu. The last plan is saved in this browser. Export JSON to keep a copy.</p>
   <h3>Edit the layout</h3><p>Use Wall to divide a room. Press R to rotate the divider. Changing walls removes the example furniture. Use Door to connect rooms, or Entrance to choose a starting point on the perimeter.</p>
   <p>With Select, click a room to rename it. Drag a door to move it or click it to change its width. Drag empty space to pan and use the wheel to zoom.</p>
+  <h3>Maps</h3><p>Use Maps at the bottom right of the plan. Heat shows relative traffic from sampled walks. Entrance gradient estimates walking distance to the entrance, and Detour shows the extra distance due to walls. Hover to inspect a location. Both sides of Compare use the same scale.</p>
   <h3>Watch &amp; compare</h3><p>Optimize doors animates the tested placements. Pause with Space, step with the arrow keys or drag the timeline. Use Compare best plan to skip playback once the search finishes. Replay the run, apply the result or return to the original. Ctrl/⌘ Z undoes edits, F fits the view and Esc exits a tool.</p>`);
 $('info').onclick = () => dialog('About optimization', `<p>FlowPortals minimizes a score combining walking distance between sampled points and access from the entrance to each door. Lower is better. One measure can increase while the overall score improves.</p>
   <h3>Iterations &amp; sample points</h3><p>Iterations are the number of placements tested. Sample points are joined in sequence, so 100 points make 99 trips. Increasing either setting takes longer. Walking routes show up to ten sample trips.</p>

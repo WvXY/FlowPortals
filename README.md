@@ -76,6 +76,27 @@ external services or additional packages are required. Choose another port with
    editable copy, including door locations. SVG saves a drawing, OBJ saves
    wall geometry only, and the comparison view also offers CSV metrics.
 
+### Visualize walking patterns
+
+Open **Maps** in the lower right of the plan. Select a layer, reopen the menu
+to change opacity or direction arrows, and hover over a location to inspect it.
+Choose **Floor plan** to hide the map. Both panes in **Compare** use the same
+color scale, and SVG export includes the selected overlay and legend.
+
+| Layer | What it shows |
+| --- | --- |
+| Traffic heatmap | Relative concentration of sampled walking routes. Warmer areas carry more route length per area. Not measured traffic or a crowd simulation. |
+| Entrance gradient | Estimated walking distance in meters to the fixed entrance. Arrows point along paths back to the entrance. |
+| Detour map | Estimated extra walking distance due to walls, compared with an unobstructed walk on the same grid. |
+
+Heatmaps use all consecutive trips in Editor and Compare. Playback previews
+up to 10 representative trips per trial. Maps update on exact placements, not
+interpolated door positions. **View options** can also show sample points and
+the base triangulation. The distance layers use an eight-neighbor grid with
+128 cells along the longer side and a one-cell minimum display opening. Narrow
+passages may be approximate; outside or unreachable cells are left uncolored.
+These display estimates do not replace the optimizer's navmesh scores.
+
 ### Tune a search
 
 Use the sliders or type exact numbers in **Optimization**. **Reset** restores
@@ -188,7 +209,7 @@ Run `python -m pytest -q` from the repository root. The suite covers every
 bundled floor plan, routing parity, reversible door edits, optimization and
 headless rendering. Use `MPLBACKEND=Agg` on a machine without a display.
 The editor's JavaScript geometry and export tests can also be run with
-`node --test unittest/studio.test.mjs` (Node 22.7+; not needed to serve the site).
+`node --test unittest/*.test.mjs` (Node 22.7+; not needed to serve the site).
 Format Python with Black using `--line-length=80 --preview`.
 
 | Modules | Responsibility |

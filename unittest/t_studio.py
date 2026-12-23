@@ -160,6 +160,7 @@ def test_studio_layout_optimization():
         (p[0], p[-1]) for p in best["routes"]
     ]
     assert any(len(p) > 2 and dist(p[0], p[-1]) > 0 for p in best["routes"])
+    assert best["traffic"] != initial["traffic"]
 
 
 @pytest.mark.parametrize(
@@ -257,6 +258,13 @@ def test_custom_search_schedule(samples, cooling, decay):
     *frames, final = optimize(plan, options)
     assert len(frames) == 3
     assert len(before["routes"]) == min(samples - 1, 10)
+    assert len(before["traffic"]) == samples - 1
+    assert [p[-1] for p in before["traffic"][:-1]] == [
+        p[0] for p in before["traffic"][1:]
+    ]
+    assert [p[0] for p in before["traffic"]] == [
+        p[0] for p in final["result"]["traffic"]
+    ]
     for i, frame in enumerate(frames):
         assert frame["temperature"] == pytest.approx(0.0001 * cooling**i)
         assert frame["sigma"] == pytest.approx(0.025 * decay**i)

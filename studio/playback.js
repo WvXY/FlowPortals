@@ -48,7 +48,8 @@ function plot(frames, step, total) {
 }
 
 export class Playback {
-  constructor(view, settings, replay, onExit) {
+  constructor(view, settings, replay, maps, onExit) {
+    this.maps = maps;
     this.view = view;
     this.settings = settings;
     this.result = replay;
@@ -127,10 +128,13 @@ export class Playback {
     $('stop-run').textContent = this.result ? 'Back to editor' : 'Cancel run';
   }
 
-  paint() {
+  paint(redraw=false) {
     const {index,position,total} = this.clock;
     const frame = this.frames[index];
-    const fraction = Math.max(0, (position-index-.25)/.75);
+    // Analysis colors and paths describe exact trials, never interpolated doors.
+    const mapped = this.maps.active(this.view);
+    if (redraw || (mapped && this.displayed !== frame)) this.maps.render([this.view],frame);
+    const fraction = mapped ? 0 : Math.max(0, (position-index-.25)/.75);
     moveDoors($('drawing'),this.view,frame,this.frames[index+1],fraction,$('routes').checked);
     if (this.displayed === frame) return;
     this.displayed = frame;

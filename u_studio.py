@@ -450,6 +450,7 @@ class _Study:
             "message": message,
             "metrics": None,
             "routes": [],
+            "traffic": [],
         }
         if not message:
             self.samples = _samples(floor.layout, self.options["samples"], rng)
@@ -486,6 +487,11 @@ class _Study:
                 "access": floor.scale
                 * (score / 2 - traffic / len(self.samples)),
             }
+            # Complete trips for static heatmaps; playback keeps just the
+            # representative routes so long runs remain light enough to seek.
+            self.result["traffic"] = [
+                [floor.screen(p.xy) for p in path] for path in paths
+            ]
             self.result["routes"] = self.routes(paths)
         return self.result
 

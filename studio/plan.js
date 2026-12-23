@@ -171,10 +171,11 @@ export function drawing(view, width, height, options) {
   const small = width < 600, compact = height < 720, mobile = width < 450;
   const padX = mobile ? 71 : small ? 88 : 122;
   const padY = compare ? (height < 440 ? 150 : 180) : compact ? (mobile ? 191 : 209) : 225;
-  const fit = Math.max(.01,Math.min((width-padX)/w,(height-padY)/h));
+  const footer = options.mapped && width<=640 && !compare ? 45 : 0;
+  const fit = Math.max(.01,Math.min((width-padX)/w,(height-padY-footer)/h));
   const scale = fit*zoom, unit = 1/fit;
   const tx = width/2 - (x+w/2)*scale + pan[0] + (options.dimensions ? 10 : 0);
-  const ty = height/2 - (y+h/2)*scale + pan[1] + (compare ? 0 : 6);
+  const ty = (height-footer)/2 - (y+h/2)*scale + pan[1] + (compare ? 0 : 6);
   const thick = Math.max(Math.max(w,h)*.008,unit*2.5);
   const font = unit * clamp(fit*.29, mobile ? 9 : small ? 11 : 12, 16);
   const surfaces = view.rooms.map(r => {
@@ -186,14 +187,21 @@ export function drawing(view, width, height, options) {
   const routes = options.routes && !drag ? routeLines(view.routes,unit) : '';
   const door = (spec,index) => opening(view,drag?.door===index ? {...spec,at:drag.at} : spec,index,thick,selection?.door===index,unit);
   const showFurniture = plan.furnished && options.furniture;
+  const mesh = options.mesh ? view.rooms.flatMap(r => r.triangles).map(t => `<path d="M${t.join('L')}Z" stroke="#566787" stroke-opacity=".42" stroke-width="${unit*.75}" fill="none"/>`).join('') : '';
+  const points = options.points && view.traffic?.length ? [view.traffic[0][0],...view.traffic.map(path => path.at(-1))].map(p => dot(p,unit*2.6,'#27366a')).join('') : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" text-anchor="middle" font-family="Inter,Roboto,Arial,sans-serif" role="img" aria-label="${escape(plan.name)} floor plan">
     <g class="world" transform="translate(${tx} ${ty}) scale(${scale})">
       ${options.dimensions ? dimension(x,y,w,0,unit)+dimension(x,y+h,h,-90,unit) : ''}
-      ${surfaces.join('')}${showFurniture ? furniture : ''}${lines.join('')}${plan.furnished ? windows : ''}
+      ${surfaces.join('')}
+      <g class="field-layer" pointer-events="none">${options.layer || ''}</g>
+      ${showFurniture ? `<g opacity="${options.mapped ? .32 : 1}">${furniture}</g>` : ''}
+      <g pointer-events="none">${mesh}<g stroke="white" stroke-width="${unit*.9}">${points}</g></g>
+      ${lines.join('')}${plan.furnished ? windows : ''}
       ${plan.doors.map(door).join('')}${plan.entrance ? door({at:plan.entrance},'entry') : ''}
       <g pointer-events="none"><g class="route-lines" data-unit="${unit}">${routes}</g>${options.labels ? view.rooms.map(r => label(r,font)).join('') : ''}</g>
       <g class="preview" pointer-events="none"></g>
     </g>
+    ${options.mapKey || ''}
   </svg>`;
 }
 

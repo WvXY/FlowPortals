@@ -1,5 +1,8 @@
 // Small stroke icons share a single 24-unit grid with the editor controls.
 const paths = {
+  layers: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5', up:'m6 15 6-6 6 6',
+  dots: 'M4 7h.2M12 4h.2M18 8h.2M9 12h.2M16 15h.2M5 18h.2M12 20h.2M21 18h.2',
+  mesh: 'M3 5l12-2 6 8-3 10-14-2zM3 5l7 8 5-10m6 8-11 2 8 8M4 19l6-6',
   play: 'M6 4l13 8-13 8z', pause: 'M7 5h3v14H7zM14 5h3v14h-3z',
   prev: 'M6 5v14M18 5 9 12l9 7z', next: 'M18 5v14M6 5l9 7-9 7z',
   plus: 'M5 12h14M12 5v14', minus: 'M5 12h14', x: 'M6 6l12 12M18 6 6 18',
