@@ -1,0 +1,43 @@
+# Craft Courtyard | metric variant of fp_w_walls_3.obj
+# 1 unit = 1 m; XZ wall centerlines, Y=0. Import fp_w_walls_3.json for the fitted openings.
+o fp_w_walls_3
+v 0.00 0 0.00
+v 0.00 0 10.00
+v 3.00 0 2.00
+v 3.00 0 7.00
+v 5.00 0 0.00
+v 5.00 0 2.00
+v 5.00 0 5.00
+v 10.00 0 0.00
+v 10.00 0 2.00
+v 10.00 0 5.00
+v 10.00 0 7.00
+v 10.00 0 10.00
+v 12.00 0 2.00
+v 12.00 0 5.00
+v 12.00 0 7.00
+v 15.00 0 0.00
+v 15.00 0 5.00
+v 15.00 0 10.00
+l 1 2
+l 1 5
+l 2 4
+l 2 12
+l 3 4
+l 3 6
+l 4 11
+l 5 6
+l 6 7
+l 7 10
+l 8 9
+l 8 16
+l 9 10
+l 9 13
+l 11 12
+l 11 15
+l 12 18
+l 13 14
+l 14 15
+l 14 17
+l 16 17
+l 17 18

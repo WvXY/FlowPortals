@@ -1,0 +1,15 @@
+# Kite Pavilion | metric variant of fp_closed_rooms_5.obj
+# 1 unit = 1 m; XZ wall centerlines, Y=0. Import fp_closed_rooms_5.json for the fitted openings.
+o fp_closed_rooms_5
+v 0.00 0 6.00
+v 4.20 0 0.00
+v 4.20 0 6.00
+v 4.20 0 12.00
+v 12.00 0 6.00
+l 1 2
+l 1 4
+l 2 3
+l 2 5
+l 3 4
+l 3 5
+l 4 5

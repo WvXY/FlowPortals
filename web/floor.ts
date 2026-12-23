@@ -158,7 +158,7 @@ function makeWall(a: Point, b: Point, edge: Edge): Wall {
 }
 
 function openings(raw: Record<string, unknown>, connect: boolean, edges: Edge[], rooms: Room[],
-                  { scale, normal, screen }: Coordinates) {
+                  { scale, normal, screen }: Coordinates, parallel: boolean) {
   // A zero width denotes the fixed entrance marker; it does not cut a wall.
   function snap(at: unknown, width = 0): Opening | null {
     const p = normal(point(at));
@@ -189,7 +189,7 @@ function openings(raw: Record<string, unknown>, connect: boolean, edges: Edge[],
   function add(door: Opening, width: number, hinge = 1, swing = 1) {
     const left = door.edge.room, right = door.edge.twin!.room;
     const pair = `${Math.min(left, right)}:${Math.max(left, right)}`;
-    if (pairs.has(pair)) {
+    if (!parallel && pairs.has(pair)) {
       if (connect) return;
       throw new Error("Use only one door between each pair of rooms.");
     }
@@ -241,7 +241,7 @@ function openings(raw: Record<string, unknown>, connect: boolean, edges: Edge[],
 }
 
 /** Canonical editable geometry and uncut CDT faces, before any optimization. */
-export function buildFloor(rawPlan: unknown, connect: boolean, triangulate: Triangulate): Floor {
+export function buildFloor(rawPlan: unknown, connect: boolean, triangulate: Triangulate, parallel = false): Floor {
   if (!record(rawPlan) || !("walls" in rawPlan) || typeof connect !== "boolean" ||
       (rawPlan.furnished !== undefined && typeof rawPlan.furnished !== "boolean")) {
     throw new Error("Expected a floor plan with walls and optional furnishings.");
@@ -252,7 +252,7 @@ export function buildFloor(rawPlan: unknown, connect: boolean, triangulate: Tria
   const { edges, faces } = mesh;
   const walls = constraints.map(([a, b], i) => makeWall(vertices[a], vertices[b], edges[i]));
   const rooms = makeRooms(rawPlan.labels, mesh, coords);
-  const { doors, specs, entrance, message } = openings(rawPlan, connect, edges, rooms, coords);
+  const { doors, specs, entrance, message } = openings(rawPlan, connect, edges, rooms, coords, parallel);
   const { scale, screen } = coords;
   const { name = "Untitled plan", furnished = false } = rawPlan;
   const plan: Plan = {

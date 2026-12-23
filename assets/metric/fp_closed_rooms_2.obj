@@ -1,0 +1,18 @@
+# Folded Studios | metric variant of fp_closed_rooms_2.obj
+# 1 unit = 1 m; XZ wall centerlines, Y=0. Import fp_closed_rooms_2.json for the fitted openings.
+o fp_closed_rooms_2
+v 0.00 0 0.00
+v 0.00 0 10.00
+v 4.00 0 5.00
+v 6.00 0 0.00
+v 6.00 0 10.00
+v 10.00 0 0.00
+v 10.00 0 10.00
+l 1 2
+l 1 4
+l 2 5
+l 3 4
+l 3 5
+l 4 6
+l 5 7
+l 6 7

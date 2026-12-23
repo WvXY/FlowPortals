@@ -1,0 +1,19 @@
+# Central Study | metric variant of fp_w_walls_2.obj
+# 1 unit = 1 m; XZ wall centerlines, Y=0. Import fp_w_walls_2.json for the fitted openings.
+o fp_w_walls_2
+v 0.00 0 0.00
+v 0.00 0 12.00
+v 4.20 0 4.20
+v 4.20 0 7.80
+v 7.80 0 4.20
+v 7.80 0 7.80
+v 12.00 0 0.00
+v 12.00 0 12.00
+l 1 2
+l 1 7
+l 2 8
+l 3 4
+l 3 5
+l 4 6
+l 5 6
+l 7 8

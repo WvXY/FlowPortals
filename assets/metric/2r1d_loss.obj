@@ -1,0 +1,28 @@
+# Switchback Workshops | metric variant of 2r1d_loss.obj
+# 1 unit = 1 m; XZ wall centerlines, Y=0. Import 2r1d_loss.json for the fitted openings.
+o 2r1d_loss
+v 0.00 0 0.00
+v 0.00 0 12.00
+v 3.00 0 4.50
+v 3.00 0 7.50
+v 6.00 0 0.00
+v 6.00 0 3.00
+v 6.00 0 9.00
+v 6.00 0 12.00
+v 9.00 0 4.50
+v 9.00 0 7.50
+v 12.00 0 0.00
+v 12.00 0 12.00
+l 1 2
+l 1 5
+l 2 8
+l 3 4
+l 3 6
+l 4 9
+l 5 6
+l 5 11
+l 7 8
+l 7 10
+l 8 12
+l 9 10
+l 11 12

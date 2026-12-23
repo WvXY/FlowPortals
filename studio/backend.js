@@ -1,5 +1,7 @@
 // Local Python transport. Vite substitutes the in-browser engine for static builds.
 export async function request(path, data, signal) {
+  // Python prepare already accepts multiple openings between two rooms.
+  if (path === 'maze') path = 'prepare';
   const response = await fetch(`/api/${path}`, {
     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data), signal,
   });

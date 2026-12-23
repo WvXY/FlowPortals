@@ -1,5 +1,10 @@
 // Small stroke icons share a single 24-unit grid with the editor controls.
 const paths = {
+  lab: 'M9 3h6m-5 0v6L4 18a2 2 0 0 0 1.7 3h12.6a2 2 0 0 0 1.7-3l-6-9V3M7 14h10',
+  maze: 'M3 9V3h18v12h-4V7h-6v5H7v5h6v-5m8 7v2H3v-8M7 3v4M17 21v-2',
+  flag: 'M5 21V4m0 1c5-5 9 5 15 0v10c-6 5-10-5-15 0',
+  pin: 'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  shuffle: 'M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-3-3 3 3-3 3',
   hand: 'M7.5 12V5.5a1.5 1.5 0 0 1 3 0V11m0-6V3.5a1.5 1.5 0 0 1 3 0V11m0-6a1.5 1.5 0 1 1 3 0v7m0-4a1.5 1.5 0 1 1 3 0v7.5a6.5 6.5 0 0 1-6.5 6.5h-1.2a7 7 0 0 1-5.5-2.7l-4-5a1.65 1.65 0 0 1 2.4-2.2l2.8 2.4V12',
   panel: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM15 4v16',
   rooms: 'M3 3h18v18H3zM3 12h9V3m0 9h9M9 12v9',

@@ -125,6 +125,54 @@ copy; undo history lasts only until the page reloads.
 Each linked file works with **Import**. The gallery also includes Maple Residence
 and the three original benchmark plans.
 
+For [28 metric versions of the OBJ assets](assets/metric/README.md), use
+**Import** rather than **Examples**. Choose a JSON file to keep its fitted doors,
+entry and labels, or the matching OBJ for wall geometry alone. Four extra
+[parallel-door layouts](assets/metric/README.md#parallel-door-alternatives)
+work in Navmesh Lab on both builds. Optimizing **door placements** for those
+four requires Python-backed Studio. The original benchmark inputs are unchanged.
+
+### Navmesh Lab (experimental)
+
+Open **Navmesh Lab** next to **Editor** and **Compare**, or append `#navmesh`
+to the Studio URL. Old `#maze` links still work. The lab uses a copy of the
+navmesh; experiments never replace your saved floor plan.
+
+#### Experiment: maze design
+
+Both builds support the 28 metric layouts and four parallel-door alternatives
+for this experiment. The maze optimizer rearranges interior dividers. Unlike
+the door optimizer, it does not move the original openings.
+
+1. Choose a **Map**, **Use current editor plan**, or **Import** a flat OBJ,
+   Studio JSON plan or saved maze. Dropping a file in the lab works too.
+2. Use **Original** for the original room triangles with door cuts, or choose
+   a finer mesh. Change **Seed** for a reproducible layout. **New maze** advances
+   the seed; **Extra passages** creates shortcuts. **Open all** removes the
+   generated dividers so you can explore the underlying navmesh.
+3. Tap an adjacent lit triangle or use the **arrow keys** / **WASD** to reach
+   the amber flag. **Backspace** steps back, **R** restarts, and **F** fits the
+   board. **Show solution** draws a minimum-step route from your current cell.
+4. Use **Walls** to open or close an interior edge. The authored walls and door
+   portals stay fixed; open a detour before closing a bridge. **Start** and
+   **Exit** let you move the endpoints. Editing restarts your walk. Changing
+   generation settings replaces manual edits, so **Save maze** first.
+5. **Optimize maze** searches for a longer shortest route between the same
+   two cells. Each proposal closes a passage on the current shortest route and
+   opens a different one, keeping the entire mesh connected. The search tries
+   up to 512 seeded swaps with simulated annealing and keeps only a strict
+   improvement. The panel shows the before and after move counts. **Revert**
+   restores the previous layout. With every passage open or no alternate route,
+   try a finer mesh or reduce **Extra passages**.
+6. **Save maze** stores the source plan, seed, density, endpoints and edited
+   walls in a JSON puzzle. **SVG** exports the full maze from the start, with
+   a solution only if enabled.
+
+The board uses the constrained triangle mesh, not the heatmap grid. Refinement
+bisects shared edges and flips unconstrained diagonals. A seeded spanning tree
+connects the cells through real door portals. Shortest counts portal crossings,
+not metres; it is distinct from the editor's traffic score.
+
 ### Visualize walking patterns
 
 Choose **Heatmap**, **Gradient**, or **Detour** above the plan. Open **Layers**

@@ -6,6 +6,7 @@ import {Playback} from './playback.js';
 import {setupTuning} from './tuning.js';
 import {MapLayers} from './maps.js';
 import {showExamples} from './examples.js';
+import {setupMaze} from './maze.js';
 
 renderIcons();
 
@@ -64,7 +65,7 @@ function displayOptions() {
 }
 
 function draw() {
-  if (!current) return;
+  if (!current || $('studio-main').hidden) return;
   const items = comparing ? [comparison.before, comparison.after] : [current];
   const options = {...displayOptions(), ...camera, compare:comparing, selection, drag:gesture?.drag, mapped:maps.active(current)};
   const sheets = host.querySelectorAll('.sheet');
@@ -160,6 +161,7 @@ function render() {
   $('playback').hidden = $('transport').hidden = !player;
   for (const id of ['project','import','export','help','new-plan','examples']) $(id).disabled = !!player;
   $('compare').disabled = !!player && !player.result;
+  $('maze-tab').disabled = !!player;
   $('results').hidden = !comparing;
   $('editor').setAttribute('aria-pressed', !comparing);
   $('compare').setAttribute('aria-pressed', comparing);
@@ -262,8 +264,22 @@ function showComparison(value) {
   document.querySelector('aside').scrollTop = 0;
   $('workspace').scrollIntoView({block:'nearest'});
 }
-$('compare').onclick = () => player ? player.close(true) : showComparison(true);
-$('editor').onclick = () => player ? player.close(false) : showComparison(false);
+const lab = setupMaze({current:() => current,dialog,failure});
+$('maze-tab').onclick = () => {
+  if (busy || player || lab.active) return;
+  closeMenus();
+  focusCanvas(false);
+  lab.enter();
+  if (!location.hash || location.hash==='#maze') history.replaceState(null,'','#navmesh');
+};
+function exitMaze() {
+  if (!lab.active) return;
+  lab.leave();
+  if (location.hash==='#navmesh') history.replaceState(null,'',location.pathname+location.search);
+  if (current) render();
+}
+$('compare').onclick = () => { exitMaze(); player ? player.close(true) : showComparison(true); };
+$('editor').onclick = () => { exitMaze(); player ? player.close(false) : showComparison(false); };
 
 function startPlayback(replay) {
   if (busy || !current?.metrics) return;
@@ -508,9 +524,15 @@ async function importFile(file) {
   } catch (e) { failure(e); }
 }
 $('file').onchange = e => { importFile(e.target.files[0]); e.target.value = ''; };
-window.ondragover = e => { e.preventDefault(); $('drop').hidden = busy; };
+window.ondragover = e => { e.preventDefault(); $('drop').hidden = busy || lab.active; };
 window.ondragleave = e => { if (!e.relatedTarget) $('drop').hidden = true; };
-window.ondrop = e => { e.preventDefault(); $('drop').hidden = true; if (busy) return; modal.close(); importFile(e.dataTransfer.files[0]); };
+window.ondrop = e => {
+  e.preventDefault(); $('drop').hidden = true;
+  if (busy) return;
+  modal.close();
+  if (lab.active) lab.importFile(e.dataTransfer.files[0]);
+  else importFile(e.dataTransfer.files[0]);
+};
 
 function download(type) {
   const view = comparing ? comparison.after : current;
@@ -582,6 +604,7 @@ document.addEventListener('click', e => {
   else if (data.example) load('example',{index:Number(data.example),name:button.textContent.trim()},true);
 });
 window.addEventListener('keydown', e => {
+  if (lab.active) return;
   if (e.key === 'Escape') closeMenus();
   if (player && !e.target.matches('select')) {
     if (e.key === 'Escape') player.close(false);
@@ -620,4 +643,6 @@ async function initialize() {
   if (plan && await load('prepare',{plan},true)) return;
   await load('prepare',{plan:maple()},true);
 }
-initialize();
+initialize().then(() => {
+  if (location.hash==='#navmesh' || location.hash==='#maze') $('maze-tab').click();
+});

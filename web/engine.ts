@@ -17,7 +17,7 @@ const templates = new Map<string | number, {name: string}>([
 ]);
 
 export interface Job {
-  action: 'prepare' | 'example' | 'import' | 'optimize';
+  action: 'prepare' | 'example' | 'import' | 'optimize' | 'maze';
   data: {
     plan?: unknown;
     connect?: boolean;
@@ -41,6 +41,12 @@ export function* study({action, data}: Job, triangulate: Triangulate): Generator
     const template = data.index === undefined ? undefined : templates.get(data.index);
     if (!template) throw new Error('Choose a plan from the examples gallery.');
     plan = {...template, name: data.name ?? template.name};
+  } else if (action === 'maze') {
+    // The game cuts its own portals, including repeated pairs, without
+    // sending them through the one-door-per-pair scoring implementation.
+    const {plan: canonical, rooms, walls, message} = buildFloor(plan, false, triangulate, true);
+    yield {plan:canonical, rooms, walls, message, metrics:null, routes:[], traffic:[]};
+    return;
   } else if (action !== 'prepare' && action !== 'optimize') {
     throw new Error('Unknown editor action.');
   }

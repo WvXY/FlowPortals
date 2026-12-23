@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readdirSync, readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {examples} from '../studio/examples.js';
 import {blank, maple} from '../studio/house.js';
@@ -65,6 +65,25 @@ test('OBJ import supports XZ, XY and relative indices, with JSON round trips', (
   assert.equal(view.rooms.length,2);
   assert.deepEqual(prepare(JSON.parse(JSON.stringify(view.plan))),view);
   assert.throws(() => run('import',{text:text+'\nl 0 1',name:'Loft'}), /index/);
+});
+
+test('metric OBJ wall graphs and their portable Studio plans agree', () => {
+  const base = new URL('../assets/metric/',import.meta.url);
+  const files = readdirSync(base).filter(f => f.endsWith('.obj'));
+  assert.ok(files.length > 0);
+  for (const file of files) {
+    const text = readFileSync(new URL(file,base),'utf8');
+    const plan = JSON.parse(readFileSync(new URL(file.replace(/\.obj$/,'.json'),base),'utf8'));
+    const settings = {samples:40,seed:13};
+    const [raw] = run('import',{name:plan.name,text,settings});
+    const [view] = run('prepare',{plan,settings});
+    assert.equal(raw.message,'',file);
+    assert.equal(view.message,'',file);
+    assert.deepEqual(raw.plan.walls,view.plan.walls,file);
+    assert.equal(view.rooms.length,plan.labels.length,file);
+    assert.equal(view.plan.doors.length,plan.doors.length,file);
+    assert.equal(view.traffic.length,settings.samples-1,file);
+  }
 });
 
 test('invalid plans and settings are rejected without poisoning future edits', () => {

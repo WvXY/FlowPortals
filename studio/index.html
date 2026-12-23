@@ -6,6 +6,7 @@
   <title>FlowPortals · Floor plan editor</title>
   <link rel="icon" href="portal.svg">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="maze.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -30,8 +31,9 @@
     <nav aria-label="Workspace">
       <button id="editor" aria-label="Editor" title="Editor" aria-pressed="true"><i data-icon="draft"></i><span>Editor</span></button>
       <button id="compare" aria-label="Compare" title="Compare" aria-pressed="false"><i data-icon="compare"></i><span>Compare</span></button>
+      <button id="maze-tab" aria-label="Navmesh Lab" title="Navmesh Lab · Experimental" aria-pressed="false"><i data-icon="lab"></i><span>Navmesh Lab</span></button>
     </nav>
-    <div class="actions">
+    <div class="actions" id="studio-actions">
       <button id="examples" data-action="gallery" aria-haspopup="dialog" aria-label="Examples" title="Examples"><i data-icon="gallery"></i><span>Examples</span></button>
       <button id="new-plan" data-action="new" aria-label="New plan" title="New plan"><i data-icon="plus"></i><span>New plan</span></button>
       <button id="import" aria-label="Import" title="Import"><i data-icon="upload"></i><span>Import</span></button>
@@ -47,8 +49,14 @@
       </div>
       <button class="square" id="help" aria-label="How to use FlowPortals" title="How to use FlowPortals"><i data-icon="help"></i></button>
     </div>
+    <div class="actions" id="maze-actions" hidden>
+      <button id="maze-import" aria-label="Import map or maze" title="Import an OBJ, plan or saved maze"><i data-icon="upload"></i><span>Import</span></button>
+      <button id="maze-svg" aria-label="Export maze SVG" title="Export maze as SVG"><i data-icon="image"></i><span>SVG</span></button>
+      <button id="maze-save" aria-label="Save maze" title="Save maze and walls as JSON"><i data-icon="download"></i><span>Save maze</span></button>
+      <input id="maze-file" type="file" accept=".obj,.json" hidden>
+    </div>
   </header>
-  <main>
+  <main id="studio-main">
     <section id="workspace" aria-label="Floor plan canvas" data-mode="select">
       <div id="drawing" aria-label="Interactive plan"></div>
       <div id="map-switcher" class="float" role="group" aria-label="Visualization maps">
@@ -231,6 +239,62 @@
         </div>
       </section>
       <section id="results" hidden></section>
+    </aside>
+  </main>
+  <main id="maze-lab" aria-label="Navmesh Lab · Experimental" hidden>
+    <section class="maze-stage" aria-label="Maze playground">
+      <div class="maze-toolbar">
+        <div id="maze-modes" role="group" aria-label="Maze tools">
+          <button data-maze-mode="play" aria-pressed="true"><i data-icon="play"></i>Play</button>
+          <button data-maze-mode="walls" aria-pressed="false"><i data-icon="wall"></i>Walls</button>
+          <button data-maze-mode="start" aria-pressed="false"><i data-icon="pin"></i>Start</button>
+          <button data-maze-mode="goal" aria-pressed="false"><i data-icon="flag"></i>Exit</button>
+        </div>
+        <div class="maze-camera" role="group" aria-label="Maze viewport">
+          <button id="maze-out" aria-label="Zoom out of maze"><i data-icon="minus"></i></button>
+          <button id="maze-fit" aria-label="Fit maze to screen"><i data-icon="fit"></i></button>
+          <button id="maze-in" aria-label="Zoom in on maze"><i data-icon="plus"></i></button>
+        </div>
+      </div>
+      <div id="maze-board" tabindex="0" role="group" aria-label="Maze board. Use arrow keys or WASD to move. Press Backspace to step back." aria-describedby="maze-instruction"></div>
+      <div id="maze-win" role="status" hidden><i data-icon="flag"></i><strong>Exit reached!</strong><span id="maze-finish"></span><button id="maze-again">New maze</button></div>
+      <div id="maze-alert" role="status" hidden></div>
+      <div class="maze-caption"><span id="maze-instruction"></span><button id="maze-back" aria-label="Step back" title="Step back (Backspace)"><i data-icon="undo"></i>Back</button></div>
+      <div class="maze-legend"><span><b></b>You</span><span><b></b>Exit</span><span><b></b>Doorway</span><span id="maze-count"></span></div>
+    </section>
+    <aside id="maze-panel" aria-label="Navmesh Lab controls">
+      <div class="row lab-title"><h1>Navmesh Lab</h1><span>Experimental</span><button id="maze-help" class="square" aria-label="How to use Navmesh Lab"><i data-icon="help"></i></button></div>
+      <div class="maze-score">
+        <div class="row"><strong id="maze-status">Find the exit</strong><button id="maze-restart" title="Restart this maze (R)"><i data-icon="rotate"></i>Restart</button></div>
+        <div class="maze-numbers"><span>Moves<strong id="maze-steps" aria-live="polite">0</strong></span><span>Shortest<strong id="maze-par">–</strong></span><span>Visited<strong id="maze-visited">0%</strong></span></div>
+      </div>
+      <section class="maze-build">
+        <label for="maze-source">Map</label>
+        <select id="maze-source"></select>
+        <button id="maze-current" class="link"><i data-icon="draft"></i>Use current editor plan</button>
+        <div class="maze-fields">
+          <label>Mesh density<select id="maze-density"><option value="original">Original</option><option value="coarse">Coarse</option><option value="medium" selected>Medium</option><option value="fine">Fine</option></select></label>
+          <label>Seed<input id="maze-seed" type="number" min="0" max="999999" step="1" required value="42"></label>
+        </div>
+        <label class="row" for="maze-loops">Extra passages <output id="maze-loop-label">0%</output></label>
+        <input type="range" id="maze-loops" min="0" max="100" step="5" value="0">
+        <div class="row maze-buttons"><button class="outline" id="maze-generate"><i data-icon="shuffle"></i>New maze</button><button class="outline" id="maze-open">Open all</button></div>
+        <section class="maze-experiment" aria-labelledby="experiment-title">
+          <h2 id="experiment-title"><i data-icon="maze"></i>Maze design</h2>
+          <p id="maze-objective">Make the shortest route longer by rearranging dividers. Keep the start, exit and doorways fixed.</p>
+          <button class="primary" id="maze-optimize" aria-describedby="maze-objective"><i data-icon="stars"></i>Optimize maze</button>
+          <div class="row" id="maze-result" hidden>
+            <strong id="maze-gain" role="status"></strong>
+            <button class="link" id="maze-revert"><i data-icon="undo"></i>Revert</button>
+          </div>
+        </section>
+      </section>
+      <section class="maze-options">
+        <h2>View</h2>
+        <label><i data-icon="mesh"></i>Navmesh<input type="checkbox" role="switch" id="maze-mesh" checked></label>
+        <label><i data-icon="dots"></i>Player trail<input type="checkbox" role="switch" id="maze-trail" checked></label>
+        <label><i data-icon="route"></i>Show solution<input type="checkbox" role="switch" id="maze-solve"></label>
+      </section>
     </aside>
   </main>
   <dialog id="modal" aria-labelledby="modal-heading"></dialog>

@@ -1,0 +1,20 @@
+# Lightning Gallery | metric variant of fp_closed_rooms_3.obj
+# 1 unit = 1 m; XZ wall centerlines, Y=0. Import fp_closed_rooms_3.json for the fitted openings.
+o fp_closed_rooms_3
+v 0.00 0 0.00
+v 0.00 0 12.00
+v 3.00 0 7.20
+v 6.00 0 0.00
+v 6.00 0 12.00
+v 9.00 0 4.80
+v 12.00 0 0.00
+v 12.00 0 12.00
+l 1 2
+l 1 4
+l 2 5
+l 3 4
+l 3 6
+l 4 7
+l 5 6
+l 5 8
+l 7 8

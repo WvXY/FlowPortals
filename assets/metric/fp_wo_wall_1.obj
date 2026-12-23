@@ -1,0 +1,21 @@
+# Elbow House | metric variant of fp_wo_wall_1.obj
+# 1 unit = 1 m; XZ wall centerlines, Y=0. Import fp_wo_wall_1.json for the fitted openings.
+o fp_wo_wall_1
+v 0.00 0 0.00
+v 0.00 0 5.00
+v 0.00 0 10.00
+v 5.00 0 0.00
+v 5.00 0 5.00
+v 5.00 0 10.00
+v 10.00 0 5.00
+v 10.00 0 10.00
+l 1 2
+l 1 4
+l 2 3
+l 2 5
+l 3 6
+l 4 5
+l 5 6
+l 5 7
+l 6 8
+l 7 8

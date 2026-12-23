@@ -1,0 +1,26 @@
+# Maker Commons | metric variant of fp_wo_wall_0.obj
+# 1 unit = 1 m; XZ wall centerlines, Y=0. Import fp_wo_wall_0.json for the fitted openings.
+o fp_wo_wall_0
+v 0.00 0 0.00
+v 0.00 0 3.50
+v 0.00 0 6.50
+v 0.00 0 10.00
+v 4.00 0 0.00
+v 4.00 0 3.50
+v 4.00 0 6.50
+v 4.00 0 10.00
+v 10.00 0 0.00
+v 10.00 0 10.00
+l 1 2
+l 1 5
+l 2 3
+l 2 6
+l 3 4
+l 3 7
+l 4 8
+l 5 6
+l 5 9
+l 6 7
+l 7 8
+l 8 10
+l 9 10

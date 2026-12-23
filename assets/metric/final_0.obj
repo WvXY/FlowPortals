@@ -1,0 +1,35 @@
+# Garden Annex | metric variant of final_0.obj
+# 1 unit = 1 m; XZ wall centerlines, Y=0. Import final_0.json for the fitted openings.
+o final_0
+v 0.00 0 0.00
+v 0.00 0 3.08
+v 0.00 0 6.80
+v 1.78 0 11.36
+v 2.65 0 3.08
+v 2.65 0 6.80
+v 4.08 0 0.00
+v 4.08 0 3.08
+v 10.75 0 6.80
+v 10.75 0 13.65
+v 13.66 0 0.00
+v 13.66 0 6.80
+v 16.00 0 0.00
+v 16.00 0 6.80
+l 1 2
+l 1 7
+l 2 3
+l 2 5
+l 3 4
+l 3 6
+l 4 10
+l 5 6
+l 5 8
+l 6 9
+l 7 8
+l 7 11
+l 9 10
+l 9 12
+l 11 12
+l 11 13
+l 12 14
+l 13 14

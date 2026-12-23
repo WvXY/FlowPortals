@@ -15,13 +15,20 @@ TYPES = {
     ".js": "text/javascript",
     ".svg": "image/svg+xml",
     ".css": "text/css",
+    ".json": "application/json",
 }
 FILES = {
     f"/{file.name}": file
     for file in WEB_ROOT.iterdir()
-    if file.suffix in TYPES and file.is_file()
+    if file.suffix in TYPES and file.suffix != ".json" and file.is_file()
 }
 FILES["/"] = FILES["/index.html"]
+# Same packaged maze maps as the static Vite build. No arbitrary client paths.
+METRIC = WEB_ROOT.parent / "assets" / "metric"
+for folder in (METRIC, METRIC / "parallel"):
+    for path in folder.glob("*.json"):
+        if path.is_file() and not path.is_symlink():
+            FILES["/" + path.relative_to(WEB_ROOT.parent).as_posix()] = path
 MAX_BODY = 1024 * 1024  # 256 KiB plus JSON escaping
 
 

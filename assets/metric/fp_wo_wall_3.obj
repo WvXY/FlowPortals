@@ -1,0 +1,29 @@
+# Ribbon Gallery | metric variant of fp_wo_wall_3.obj
+# 1 unit = 1 m; XZ wall centerlines, Y=0. Import fp_wo_wall_3.json for the fitted openings.
+o fp_wo_wall_3
+v 0.00 0 7.00
+v 0.00 0 14.00
+v 3.50 0 0.00
+v 3.50 0 3.50
+v 7.00 0 7.00
+v 7.00 0 10.50
+v 7.00 0 14.00
+v 10.50 0 3.50
+v 10.50 0 10.50
+v 14.00 0 0.00
+v 14.00 0 3.50
+v 14.00 0 14.00
+l 1 2
+l 1 5
+l 2 7
+l 3 4
+l 3 10
+l 4 8
+l 5 6
+l 6 7
+l 6 9
+l 7 12
+l 8 9
+l 8 11
+l 10 11
+l 11 12
