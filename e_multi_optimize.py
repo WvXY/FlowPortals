@@ -7,13 +7,24 @@ from o_loss_func import flow_loss
 from o_optimizer import MHOptimizer
 
 
-def create_optimizer(case_id=0):
+def create_optimizer(case_id=0, *, seed=None, sigma_decay=None):
+    """Build an independent run; optional overrides leave the TOML untouched."""
     layout, config = load_case(case_id)
+    if seed is not None:
+        config.random_seed = seed
+    if sigma_decay is not None:
+        config.sigma_decay = sigma_decay
     system = create_door_system(layout, config)
     samples = make_sample_points(layout, config.sample_size, rng=system.rng)
     objective = partial(flow_loss, system=system)
     optimizer = MHOptimizer(
-        layout, system, objective, config.temperature, samples, rng=system.rng
+        layout,
+        system,
+        objective,
+        config.temperature,
+        samples,
+        sigma_decay=config.sigma_decay,
+        rng=system.rng,
     )
     return optimizer, config
 
@@ -39,14 +50,16 @@ def main(case_id=0):
     def draw_frame(iteration):
         vis.clear().draw_mesh(optimizer.layout)
         for door in optimizer.system.ecs.doors.values():
-            pos = optimizer.system.ratio_to_xy(door, door.ratio)
-            vis.draw_point(pos, c="r" if door.need_optimization else "b")
+            vis.draw_door(door)
         title = (
             "Result"
             if iteration is None
             else (f"Iteration: {iteration} | Score: {optimizer.prev_score:.3f}")
         )
-        vis.set_axis(title=f"{title} | Best Score: {optimizer.best_score:.3f}")
+        vis.set_axis(
+            title=f"{title} | Best Score: {optimizer.best_score:.3f}",
+            axis_off=True,
+        )
         return (vis.get_fig(),)
 
     # Matplotlib can initialize the figure more than once. Never step from

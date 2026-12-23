@@ -78,7 +78,11 @@ def make_sample_points(fp, n=300, *, rng=np.random):
         raise ValueError("Cannot sample a layout without walkable faces")
     points = []
     while len(points) < n:
-        point = Point(rng.random(2))
-        if fp is None or fp.is_inside(point):
-            points.append(point)
+        # Draw at most the number still needed. This consumes exactly the
+        # same random stream as rejecting one point at a time.
+        batch = [Point(xy) for xy in rng.random((n - len(points), 2))]
+        if fp is None:
+            return batch
+        faces = fp.locate_points(batch)
+        points.extend(p for p, face in zip(batch, faces) if face is not None)
     return points

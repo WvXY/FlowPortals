@@ -1,4 +1,5 @@
 from itertools import pairwise
+from math import hypot, inf
 
 import numpy as np
 
@@ -6,7 +7,7 @@ from g_primitives import Point
 
 
 def traffic_loss_func(path):
-    return sum(np.linalg.norm(a.xy - b.xy) for a, b in pairwise(path))
+    return sum(hypot(a.x - b.x, a.y - b.y) for a, b in pairwise(path))
 
 
 loss_func = traffic_loss_func
@@ -16,28 +17,15 @@ def mean_path_loss(layout, samples):
     """Mean length of reachable, disjoint sample pairs for single-door runs."""
     if len(samples) % 2:
         raise ValueError("Expected an even number of sample points")
-    total = 0.0
-    count = 0
-    for start, end in zip(samples[::2], samples[1::2]):
-        path = layout.find_path(start, end)
-        if path:
-            total += traffic_loss_func(path)
-            count += 1
-    return total / count if count else float("inf")
+    paths = layout.find_paths(zip(samples[::2], samples[1::2]))
+    lengths = [traffic_loss_func(path) for path in paths if path]
+    return sum(lengths) / len(lengths) if lengths else float("inf")
 
 
 def flow_loss(layout, samples, *, system):
     """Multi-door objective: successive trips plus weighted entrance access."""
     if len(samples) < 2:
         raise ValueError("Expected at least two sample points")
-    traffic = 0.0
-    for start, end in pairwise(samples):
-        path = layout.find_path(start, end)
-        if path:
-            traffic += traffic_loss_func(path)
-    # Preserve the original experiment's normalization and entrance weight.
-    traffic /= len(samples) / 2
-
     entrance = None
     destinations = []
     for door in system.ecs.doors.values():
@@ -45,17 +33,28 @@ def flow_loss(layout, samples, *, system):
         if door.need_optimization:
             destinations.append(Point(pos))
         else:
+            # Keep the legacy entrance offset when it stays on the correct
+            # side of the wall. Other wall orientations may point outside.
             entrance = Point(pos - [0, 0.01])
+            if not layout.is_inside_face(entrance, door.bind_edge.face):
+                entrance = Point(pos)
     if entrance is None:
         raise ValueError("Flow loss requires a fixed entrance")
 
-    access = 0.0
-    for end in destinations:
-        path = layout.find_path(entrance, end)
-        if path is None:
-            path = [entrance, end]
-        access += traffic_loss_func(path) / len(destinations)
-    return traffic + 2 * access
+    trips = list(pairwise(samples))
+    traffic_count = len(trips)
+    trips.extend((entrance, end) for end in destinations)
+    paths = layout.find_paths(trips)
+    # A disconnected plan must not win by dropping trips or walking through
+    # walls. Keep the original normalization for every feasible placement.
+    if any(path is None for path in paths):
+        return inf
+    traffic = sum(map(traffic_loss_func, paths[:traffic_count]))
+    access = sum(
+        traffic_loss_func(path) / len(destinations)
+        for path in paths[traffic_count:]
+    )
+    return traffic / (len(samples) / 2) + 2 * access
 
 
 def entrance_loss_func(doors, target_dist=0.1):

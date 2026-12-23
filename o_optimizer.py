@@ -7,7 +7,16 @@ class MHOptimizer:
     """Metropolis-Hastings optimizer with an optional cooling schedule."""
 
     def __init__(
-        self, layout, system, f, T, samples, *, cooling=0.99, rng=np.random
+        self,
+        layout,
+        system,
+        f,
+        T,
+        samples,
+        *,
+        cooling=0.99,
+        sigma_decay=1.0,
+        rng=np.random
     ):
         if T <= 0 or not 0 < cooling <= 1:
             raise ValueError(
@@ -17,7 +26,11 @@ class MHOptimizer:
         self.layout = layout
         self.f = f
         self.initial_temperature = self.T = T
+        if not 0 < sigma_decay <= 1:
+            raise ValueError("sigma_decay must be in (0, 1]")
         self.cooling = cooling
+        self.sigma_decay = sigma_decay
+        self.steps = 0
         self.rng = rng
         self.samples = samples
         self.has_started = False
@@ -28,6 +41,7 @@ class MHOptimizer:
 
     def init(self):
         self.T = self.initial_temperature
+        self.steps = 0
         self.losses = []
         self.prev_score = self.f(self.layout, self.samples)
         self._record_best(self.prev_score)
@@ -36,7 +50,8 @@ class MHOptimizer:
     def step(self, sigma=0.1):
         if not self.has_started:
             raise RuntimeError("Call init() before taking an optimization step")
-        self.system.propose(sigma=sigma)
+        # Explore at the initial scale, then refine as the run progresses.
+        self.system.propose(sigma=sigma * self.sigma_decay**self.steps)
         try:
             score = self.f(self.layout, self.samples)
         except Exception:
@@ -54,6 +69,7 @@ class MHOptimizer:
         else:
             self.system.reject()
         self.T *= self.cooling
+        self.steps += 1
 
     def end(self):
         if not self.has_started:

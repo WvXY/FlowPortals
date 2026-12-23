@@ -1,13 +1,69 @@
 import heapq
-from math import inf
-
-import numpy as np
+from math import dist, inf
 
 from g_primitives import Face
 
 
 def euclidean_distance(a, b):
-    return np.linalg.norm(a.xy - b.xy)
+    return dist(a.xy, b.xy)
+
+
+def corridor_finder(faces):
+    """Prepare a face-to-face router for one fixed mesh state.
+
+    In a connected, acyclic mesh there's exactly one corridor per pair.
+    Otherwise retain A* and compute each face's centroid only once.
+    """
+    tree = _root_tree(faces)
+    if tree is not None:
+        parents, depths = tree
+
+        def route(start, end):
+            if start is None or end is None:
+                return None
+            left, right = [], []
+            while start is not end:
+                if depths[start] >= depths[end]:
+                    left.append(start)
+                    start = parents[start]
+                else:
+                    right.append(end)
+                    end = parents[end]
+            return left + [start] + right[::-1]
+
+        return route
+
+    centers = {face: tuple(face.center) for face in faces}
+
+    def distance(a, b):
+        return dist(centers[a], centers[b])
+
+    return lambda start, end: a_star(start, end, distance)[0]
+
+
+def _root_tree(faces):
+    if not faces:
+        return None
+    root = next(iter(faces))
+    parents = {root: None}
+    depths = {root: 0}
+    stack = [root]
+    while stack:
+        face = stack.pop()
+        for edge in face.edges:
+            if edge.twin is None or edge.is_blocked:
+                continue
+            neighbor = edge.twin.face
+            if edge.twin.is_blocked:
+                return None  # Not an undirected passage.
+            if neighbor is parents[face]:
+                continue
+            if neighbor in parents:
+                return None  # Cycle: corridor choice requires a search.
+            parents[neighbor] = face
+            depths[neighbor] = depths[face] + 1
+            stack.append(neighbor)
+    return (parents, depths) if len(parents) == len(faces) else None
 
 
 def a_star(start: Face | None, end: Face | None, dist_func=None):

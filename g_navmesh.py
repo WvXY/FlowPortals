@@ -2,7 +2,10 @@ import numpy as np
 
 from g_mesh import Mesh
 from g_primitives import Face, Point, Vertex
-from u_path_finding import a_star
+from u_path_finding import a_star, corridor_finder
+
+_AREA_TOLERANCE = 1e-12
+_POINT_FACE_BATCH_SIZE = 65_536
 
 
 class NavMesh(Mesh):
@@ -16,6 +19,56 @@ class NavMesh(Mesh):
         return self.simplify(
             self.find_tripath(start, end, dist_func), start, end
         )
+
+    def find_paths(self, pairs):
+        """Route multiple pairs against the current mesh, in input order.
+
+        Face locations, centroids and corridors are local to this call. A door
+        can change both vertex positions and connectivity between evaluations.
+        """
+        pairs = list(pairs)
+        if not pairs:
+            return []
+        points = list(dict.fromkeys(p for pair in pairs for p in pair))
+        locations = dict(zip(points, self.locate_points(points)))
+        route = corridor_finder(self.faces)
+        corridors = {}
+        paths = []
+        for start, end in pairs:
+            key = locations[start], locations[end]
+            if key not in corridors:
+                corridors[key] = route(*key)
+            paths.append(self.simplify(corridors[key], start, end))
+        return paths
+
+    def locate_points(self, points):
+        """Vectorized equivalent of get_point_inside_face for a batch."""
+        faces = list(self.faces)
+        if not faces or len(points) == 0:
+            return [None] * len(points)
+        triangles = np.array([[v.xy for v in f.verts] for f in faces])
+        # Broadcast coordinates as (2, points, 1) against (2, faces).
+        a, b, c = triangles.transpose(1, 2, 0)
+        area = triarea2(a, b, c)
+        threshold = -_AREA_TOLERANCE * area
+        # Bound temporary memory when scoring many trips on a large mesh.
+        chunk = max(1, _POINT_FACE_BATCH_SIZE // len(faces))
+        result = []
+        for offset in range(0, len(points), chunk):
+            batch = points[offset : offset + chunk]
+            p = np.array([point.xy for point in batch]).T[:, :, None]
+            inside = (
+                (area > 0)
+                & (triarea2(a, b, p) >= threshold)
+                & (triarea2(b, c, p) >= threshold)
+                & (triarea2(c, a, p) >= threshold)
+            )
+            # argmax returns the first match, just like the scalar lookup.
+            first = inside.argmax(axis=1)
+            result.extend(
+                faces[i] if row[i] else None for i, row in zip(first, inside)
+            )
+        return result
 
     def simplify(self, tripath, start: Point, end: Point):
         if tripath is None:
@@ -38,7 +91,7 @@ class NavMesh(Mesh):
         area = triarea2(a, b, c)
         if area <= 0:
             return False
-        tolerance = 1e-12 * area
+        tolerance = _AREA_TOLERANCE * area
         return (
             triarea2(a, b, point) >= -tolerance
             and triarea2(b, c, point) >= -tolerance
@@ -109,6 +162,6 @@ class NavMesh(Mesh):
 
 
 def triarea2(a, b, c):
-    if isinstance(a, np.ndarray):
-        return (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
-    return (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)
+    if isinstance(a, Vertex):
+        a, b, c = a.pos, b.pos, c.pos
+    return (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])

@@ -18,6 +18,7 @@ class UConfig:
         self.iterations = optimizer_config["iterations"]
         self.temperature = optimizer_config["temperature"]
         self.sigma = optimizer_config["sigma"]
+        self.sigma_decay = optimizer_config.get("sigma_decay", 1.0)
 
         # Case-specific
         self.file_name = case_config["file_name"]
@@ -37,6 +38,12 @@ class ULoader:
         with open(config_path, "rb") as f:
             cls.__config = tomllib.load(f)
         return cls
+
+    @classmethod
+    def case_ids(cls):
+        if cls.__config is None:
+            raise RuntimeError("Call ULoader.load_config() first")
+        return range(len(cls.__config["cases"]))
 
     @classmethod
     def get_config_and_obj(cls, case_id) -> tuple[UConfig, UObjData]:

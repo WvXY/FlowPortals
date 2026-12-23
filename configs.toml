@@ -41,4 +41,7 @@ random_seed = 0
 iterations = 200
 sample_size = 100
 temperature = 0.01
-sigma = 0.001
+# Proposal standard deviation in normalized floor-plan units. Step k uses
+# sigma * sigma_decay ** k, starting at k = 0. Set decay to 1 for fixed steps.
+sigma = 0.05
+sigma_decay = 0.99
