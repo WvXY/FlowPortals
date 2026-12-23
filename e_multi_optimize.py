@@ -29,9 +29,11 @@ def create_optimizer(case_id=0, *, seed=None, sigma_decay=None):
     return optimizer, config
 
 
-def optimization_frames(optimizer, config):
+def optimization_frames(optimizer, config, *, include_initial=False):
     """Advance once per iteration, then yield the restored best state."""
     optimizer.init()
+    if include_initial:
+        yield 0
     for iteration in range(1, config.iterations + 1):
         optimizer.step(sigma=config.sigma)
         yield iteration
@@ -39,43 +41,30 @@ def optimization_frames(optimizer, config):
     yield None
 
 
-def main(case_id=0):
-    from matplotlib.animation import FuncAnimation
-
-    from u_visualization import Visualizer
+def main(
+    case_id=0,
+    *,
+    output=None,
+    fps=20,
+    flat=False,
+    mesh=False,
+    orbit=False,
+    iterations=None
+):
+    # Keep Matplotlib out of the headless optimizer and benchmark imports.
+    from u_dashboard import Dashboard
 
     optimizer, config = create_optimizer(case_id)
-    vis = Visualizer()
-
-    def draw_frame(iteration):
-        vis.clear().draw_mesh(optimizer.layout)
-        for door in optimizer.system.ecs.doors.values():
-            vis.draw_door(door)
-        title = (
-            "Result"
-            if iteration is None
-            else (f"Iteration: {iteration} | Score: {optimizer.prev_score:.3f}")
-        )
-        vis.set_axis(
-            title=f"{title} | Best Score: {optimizer.best_score:.3f}",
-            axis_off=True,
-        )
-        return (vis.get_fig(),)
-
-    # Matplotlib can initialize the figure more than once. Never step from
-    # the draw callback or the initialization callback.
-    animation = FuncAnimation(
-        vis.get_fig(),
-        draw_frame,
-        frames=optimization_frames(optimizer, config),
-        init_func=lambda: (),
-        interval=100,
-        repeat=False,
-        cache_frame_data=False,
+    if iterations is not None:
+        config.iterations = iterations
+    view = Dashboard(
+        optimizer.system, config, optimizer, flat=flat, mesh=mesh, orbit=orbit
     )
-    vis.show()
-    return animation
+    frames = optimization_frames(optimizer, config, include_initial=True)
+    return view.play(frames, output=output, fps=fps)
 
 
 if __name__ == "__main__":
-    main()
+    from u_dashboard import playback_args
+
+    main(**playback_args(__doc__))

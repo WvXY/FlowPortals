@@ -5,9 +5,11 @@ an OBJ floor plan. It identifies rooms, cuts openings in shared walls, and
 compares placements using routes between sample points and from the entrance.
 The entrance stays fixed. **Lower scores are better.**
 
-![Two placements for final_2: fixed steps score 1.7938, coarse-to-fine search scores 1.7088. Orange segments are movable doors, the blue square is the entrance.](docs/placement-comparison.png)
+[![FlowPortals showing the optimized six-room layout, walking routes and loss history](docs/flow-view.png)](results/flow-final_2.mp4)
 
-Both runs above used the same layout, 100 sample points, seed 0 and 200 steps.
+[Watch the 200-step run (MP4)](results/flow-final_2.mp4) ·
+[Compare fixed and shrinking steps](docs/placement-comparison.png)
+
 Starting with wider moves lets doors reach other wall segments before the search
 narrows. Across the three bundled cases, median optimizer runtime was **4.5–13.3×
 faster** than `f011e13`, and loss on independently sampled trips fell **2.9–12.7%**.
@@ -45,21 +47,49 @@ binding is installed in the same environment as the Python running the script.
 ## Run a case
 
 ```bash
-python e_multi_optimize.py                    # Animate case 0
-python -c "from e_multi_optimize import main; main(2)"  # Animate case 2
+python e_multi_optimize.py --case 2 --orbit  # Animated camera, as in the demo
+python e_multi_optimize.py --flat --mesh     # Top view, triangles visible
 python e_benchmark.py --case 1               # No GUI required
 python e_benchmark.py --repeat 3             # Median time for each case
 ```
 
-Case IDs are zero-based positions in [configs.toml](configs.toml). In the
-animation, orange segments are interior doors and the blue square is the
-entrance. The last frame shows the best placement, not the last proposal.
+Case IDs are zero-based positions in [configs.toml](configs.toml). Amber bars
+mark interior doors and the violet diamond marks the entrance. Mint particles
+trace up to 26 sampled walking routes on the current floor plan. They illustrate
+paths, not simulated pedestrian speeds or crowd density. The convergence chart
+shows current loss in gray and best loss in mint. The run finishes by restoring
+the best placement.
 
 | ID | Floor plan | Rooms | Movable doors |
 | ---: | --- | ---: | ---: |
 | 0 | `fp_w_walls_2` | 2 | 1 |
 | 1 | `final_1` | 5 | 4 |
 | 2 | `final_2` | 6 | 5 |
+
+### Explore and export
+
+| Control | Action |
+| --- | --- |
+| Left-drag horizontally | Rotate the tilted plan and take over from the automatic camera. |
+| `Space` | Pause or resume. You can still rotate a paused plan. |
+| `D` | Switch between top and tilted views. |
+| `M` | Toggle the triangle mesh. |
+| `T` | Show or hide walking routes in the optimizer. |
+| `I` | Cycle all, edge, face and vertex IDs in the geometry inspector. |
+
+```bash
+python e_debug_draw.py --show --case 2 --labels edges
+python e_multi_optimize.py --case 2 --save results/best.png
+python e_multi_optimize.py --case 2 --orbit --save results/tour.mp4
+python e_multi_optimize.py --case 1 --iterations 40 --fps 10 --save results/short.gif
+```
+
+PNG renders the restored result. GIF and MP4 include the search and a one-second
+hold on the final layout. MP4 needs FFmpeg with H.264 support on `PATH`. GIF uses
+Pillow and keeps frames in memory, so use MP4 for longer runs. `--fps` changes
+playback timing, while `--iterations` changes the number of optimization steps.
+Output directories are created as needed; existing files at the chosen path are
+replaced. For headless export, set `MPLBACKEND=Agg`.
 
 ### Get door positions in Python
 
@@ -102,6 +132,7 @@ Format Python with Black using `--line-length=80 --preview`.
 | `o_*` | Objectives and Metropolis-Hastings search |
 | `e_setup.py` | Shared layout, door and sample construction |
 | Other `e_*` | Experiments, benchmarking and visualization |
+| `u_dashboard.py`, `u_flow_view.py` | Interactive playback, camera, export and floor-plan rendering |
 | `u_*` | Loaders, triangulation, path search and drawing utilities |
 | `unittest/t_*` | Tests discovered by [pytest.ini](pytest.ini) |
 
