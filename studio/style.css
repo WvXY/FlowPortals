@@ -144,7 +144,6 @@ dialog label { display:block; margin-top:15px; min-width:0 }
 dialog input { margin-top:6px }
 dialog .primary { margin-top:22px }
 dialog .wide { width:100%; margin-top:10px }
-dialog progress { display:block; width:100%; margin:24px 0 10px; border:0; height:8px; accent-color:var(--purple) }
 dialog p { font-size:14px }
 @media (max-height:810px) and (min-width:901px) {
   :root { --edge:19px } body { grid-template-rows:61px minmax(0,1fr) }
@@ -195,4 +194,44 @@ dialog p { font-size:14px }
 @media (max-width:410px) {
   #name { max-width:20vw } .tools button:not(.square) { padding-inline:5px }
   .tools b, .tools [data-tool=select] span { display:none } .tools [data-tool=select] { width:31px }
+}
+
+/* Search playback replaces the drawing tools without covering the plan. */
+body.playing .edit-only { display:none }
+body.playing #drawing [data-door] { cursor:grab; pointer-events:none }
+body.playing #drawing [data-door]:not([data-door="entry"]) path:first-child { fill-opacity:.19 }
+#transport { left:50%; transform:translateX(-50%); top:var(--edge); width:min(540px,95%); font-variant-numeric:tabular-nums; padding-inline:8px }
+#transport .icon { width:17px; height:17px }
+#play-pause { border-radius:50%; background:var(--purple); color:white; width:33px; height:33px }
+#play-pause .icon { fill:currentColor }
+#timeline { flex:1; min-width:35px; margin:0 9px }
+#timestamp { font-size:13px; font-weight:550; white-space:nowrap; text-align:center; min-width:69px }
+#speed { font:inherit; font-size:13px; font-weight:550; border:0; border-radius:6px; background:#f4f4f9; color:var(--ink); padding:6px 4px; margin-left:5px; cursor:pointer }
+#playback { font-variant-numeric:tabular-nums }
+#play-status { font-size:12px; font-weight:600; border-radius:15px; color:#5c39ce; background:var(--light); padding:4px 10px }
+.scores { display:flex; gap:10px; margin:21px 0 13px }
+.scores > div { flex:1; padding:13px; background:#f6f7fa; color:#656b7b; font-size:13px; border-radius:10px }
+.scores > div:last-child { color:#5c39ce; background:#f2efff }
+.scores span::before { content:''; display:inline-block; width:8px; height:8px; border-radius:50%; background:#b4bacb; margin-right:6px }
+.scores > div:last-child span::before { background:var(--purple) }
+.scores strong { display:block; margin-top:4px; font-size:22px; font-weight:600; color:var(--ink) }
+#best-score { color:#5c39ce }
+#playback .row { font-size:12px; color:var(--muted) }
+#playback .row h2 { color:var(--ink) }
+#decision { font-size:13px; font-weight:550; color:var(--ink) }
+#decision[data-best=true] { color:#087968 }
+#trace { margin:14px 0 3px; width:100%; height:126px; overflow:visible; stroke-linejoin:round }
+#show-best { margin-top:22px }
+#stop-run { width:100%; margin-top:10px }
+@media (max-width:640px) {
+  #transport { padding:5px; gap:0 }
+  #transport .square { width:29px; height:31px }
+  #transport #play-pause { width:31px }
+  #timestamp { font-size:12px; min-width:54px }
+  #speed { font-size:12px; margin-left:4px }
+  #timeline { margin:0 6px }
+  #playback > p { margin:6px 0; font-size:13px }
+  .scores { margin:10px 0 }
+  .scores > div { padding:8px 12px }
+  #trace { height:75px }
 }

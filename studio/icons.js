@@ -1,5 +1,7 @@
 // Small stroke icons share a single 24-unit grid with the editor controls.
 const paths = {
+  play: 'M6 4l13 8-13 8z', pause: 'M7 5h3v14H7zM14 5h3v14h-3z',
+  prev: 'M6 5v14M18 5 9 12l9 7z', next: 'M18 5v14M6 5l9 7-9 7z',
   plus: 'M5 12h14M12 5v14', minus: 'M5 12h14', x: 'M6 6l12 12M18 6 6 18',
   down: 'm6 9 6 6 6-6', edit: 'm4 16 13-13 4 4L8 20l-5 1zM14 6l4 4',
   pointer: 'M4 3l16.8 9.1-7.4 1.4L10 21z',
@@ -34,4 +36,6 @@ export function icon(name) {
   return `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[name]}"/></svg>`;
 }
 
-document.querySelectorAll('i[data-icon]').forEach(el => el.outerHTML = icon(el.dataset.icon));
+export function renderIcons() {
+  document.querySelectorAll('i[data-icon]').forEach(el => el.outerHTML = icon(el.dataset.icon));
+}

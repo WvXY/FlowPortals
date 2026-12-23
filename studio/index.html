@@ -59,6 +59,16 @@
         <b></b>
         <button data-tool="erase" title="Erase an interior wall or door (X)" aria-pressed="false" class="square" aria-label="Erase"><i data-icon="erase"></i></button>
       </div>
+      <div id="transport" class="float" role="group" aria-label="Optimization playback" hidden>
+        <button id="prev-step" class="square" aria-label="Previous iteration" title="Previous iteration (←)"><i data-icon="prev"></i></button>
+        <button id="play-pause" class="square" aria-label="Pause" title="Play or pause (Space)"><i data-icon="pause"></i></button>
+        <button id="next-step" class="square" aria-label="Next iteration" title="Next iteration (→)"><i data-icon="next"></i></button>
+        <input id="timeline" type="range" min="0" value="0" step="1" aria-label="Go to iteration">
+        <span id="timestamp"></span>
+        <select id="speed" aria-label="Playback speed" title="Playback speed">
+          <option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option>
+        </select>
+      </div>
       <div id="instruction" hidden>
         <span id="hint"></span>
         <button id="rotate" hidden><i data-icon="rotate"></i><span>Rotate</span></button>
@@ -113,6 +123,24 @@
           </form>
         </section>
       </div>
+      <section id="playback" hidden>
+        <div class="row"><h2>Door optimization</h2><span id="play-status"></span></div>
+        <p>Watch each trial, including rejected moves. The entrance stays fixed.</p>
+        <div class="scores">
+          <div><span>Trial score</span><strong id="trial-score">–</strong></div>
+          <div><span>Best score</span><strong id="best-score">–</strong></div>
+        </div>
+        <div class="row"><span id="decision"></span><span id="step"></span></div>
+        <svg viewBox="0 0 300 126" role="img" aria-label="Trial and best scores by iteration" id="trace" preserveAspectRatio="none">
+          <path d="M0 8H300 M0 63H300 M0 118H300" stroke="#dedee9" stroke-dasharray="4 3"/>
+          <polyline id="trial-line" stroke="#b4bacb" fill="none" stroke-width="1.5"/>
+          <polyline id="best-line" stroke="#6944ed" fill="none" stroke-width="2.5"/>
+          <circle id="best-dot" r="4" fill="#6944ed"/>
+        </svg>
+        <div class="row"><span>Start</span><span id="chart-end"></span></div>
+        <button class="primary" id="show-best" disabled><i data-icon="compare"></i>Compare best plan</button>
+        <button class="outline" id="stop-run">Cancel run</button>
+      </section>
       <section id="results" hidden></section>
       <section id="display">
         <h2>View options</h2>

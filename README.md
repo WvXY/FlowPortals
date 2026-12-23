@@ -63,10 +63,15 @@ external services or additional packages are required. Choose another port with
 2. With **Select**, drag doors along walls, click a door to edit its width or
    click a room to rename it. **Entrance** moves the fixed entry to a perimeter
    wall. Drag the background to pan; use the wheel to zoom or `F` to fit.
-3. Choose **Optimize doors**. Compare the original and best placements on the
-   same trips, inspect the flow score and mean distances, or show sampled
-   **Walking routes**. **Apply optimized plan** accepts the changes; **Back to
-   editor** keeps the original. Undo works for applied results and imports.
+3. Choose **Optimize doors** to watch each trial on the plan. Pause with `Space`,
+   use `←` and `→` to inspect a step, drag the timeline, or change playback speed.
+   The search can finish in the background while playback is paused. The chart
+   shows both trial and best scores. **Walking routes** shows exact paths at
+   each trial instead of interpolating between placements. Rejected moves are
+   visible but never applied. At the end, the best placement is restored and
+   compared to the original on the same trips. Use **Replay optimization** to
+   watch again without rerunning. **Apply optimized plan** accepts the changes;
+   **Back to editor** keeps the original. Undo works for applied results and imports.
 4. The last edited plan stays in this browser. **Export → JSON** saves an
    editable copy, including door locations. SVG saves a drawing, OBJ saves
    wall geometry only, and the comparison view also offers CSV metrics.

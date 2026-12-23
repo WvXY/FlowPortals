@@ -1,7 +1,6 @@
 """Headless editor model. Public coordinates are metres, with Y increasing down."""
 
 from collections import defaultdict
-from functools import partial
 from itertools import combinations, pairwise
 from math import dist, fsum, isfinite
 
@@ -9,7 +8,7 @@ import numpy as np
 
 from e_setup import build_layout, create_door_system, load_case
 from g_primitives import Point
-from o_loss_func import flow_loss, traffic_loss_func
+from o_loss_func import evaluate_flow, traffic_loss_func
 from o_optimizer import MHOptimizer
 from s_door_component import DoorComponent
 from s_door_system import DoorSystem
@@ -455,17 +454,29 @@ class _Study:
             self.samples = _samples(floor.layout, self.options["samples"], rng)
             system.activate_all()
 
+    def positions(self):
+        return [
+            self.floor.screen(self.system.ratio_to_xy(door, door.ratio))
+            for door in self.system.ecs.doors.values()
+            if door.need_optimization
+        ]
+
+    def routes(self, paths):
+        indices = np.linspace(0, len(paths) - 1, min(10, len(paths)), dtype=int)
+        return [[self.floor.screen(p.xy) for p in paths[i]] for i in indices]
+
     def snapshot(self):
-        floor, system = self.floor, self.system
-        for spec, door in zip(self.plan["doors"], system.ecs.doors.values()):
-            spec["at"] = floor.screen(system.ratio_to_xy(door, door.ratio))
+        floor = self.floor
+        for spec, at in zip(self.plan["doors"], self.positions(), strict=True):
+            spec["at"] = at
         if not self.result["message"]:
-            score = flow_loss(floor.layout, self.samples, system=system)
+            score, paths = evaluate_flow(
+                floor.layout, self.samples, system=self.system
+            )
             if not isfinite(score):
                 raise ValueError(
                     "Unable to route all trips. Check door and entrance positions."
                 )
-            paths = floor.layout.find_paths(pairwise(self.samples))
             traffic = sum(map(traffic_loss_func, paths))
             # Invert flow_loss's historical weighting to recover true mean access.
             self.result["metrics"] = {
@@ -474,12 +485,7 @@ class _Study:
                 "access": floor.scale
                 * (score / 2 - traffic / len(self.samples)),
             }
-            indices = np.linspace(
-                0, len(paths) - 1, min(10, len(paths)), dtype=int
-            )
-            self.result["routes"] = [
-                [floor.screen(p.xy) for p in paths[i]] for i in indices
-            ]
+            self.result["routes"] = self.routes(paths)
         return self.result
 
 
@@ -489,15 +495,28 @@ def prepare(plan, settings=None, *, connect=False):
 
 
 def optimize(plan, settings=None):
-    """Yield one best-so-far score per proposal followed by the restored snapshot."""
+    """Stream each tested placement, then restore the best accepted placement."""
     study = _Study(plan, settings, False)
     if study.result["message"]:
         raise ValueError(study.result["message"])
     options, system = study.options, study.system
+
+    # Rejection immediately restores the old mesh. Copy the candidate and its
+    # paths during scoring, while its door vertices are still in place.
+    def evaluate(layout, samples):
+        score, paths = evaluate_flow(layout, samples, system=system)
+        frame.update(
+            positions=study.positions(),
+            routes=study.routes(paths),
+            trial=score if isfinite(score) else None,
+        )
+        return score
+
+    frame = {}
     optimizer = MHOptimizer(
         study.floor.layout,
         system,
-        partial(flow_loss, system=system),
+        evaluate,
         options["temperature"],
         study.samples,
         sigma_decay=options["decay"],
@@ -507,7 +526,13 @@ def optimize(plan, settings=None):
     if not isfinite(optimizer.best_score):
         raise ValueError("Check door and entrance positions before optimizing.")
     for step in range(1, options["iterations"] + 1):
+        accepted_count = len(optimizer.losses)
         optimizer.step(sigma=options["sigma"])
-        yield {"step": step, "score": optimizer.best_score}
+        yield {
+            **frame,
+            "step": step,
+            "score": optimizer.best_score,
+            "accepted": len(optimizer.losses) > accepted_count,
+        }
     optimizer.end()
     yield {"result": study.snapshot()}

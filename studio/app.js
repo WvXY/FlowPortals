@@ -1,14 +1,17 @@
-import {icon} from './icons.js';
+import {icon, renderIcons} from './icons.js';
 import {blank, maple} from './house.js';
 import {clamp, clearEntry, drawing, escape, highlight, nearest, obj, openingAt, partition, roomAt} from './plan.js';
-import {request, runSearch, results, csv} from './search.js';
+import {request, results, csv} from './search.js';
+import {Playback} from './playback.js';
+
+renderIcons();
 
 const $ = id => document.getElementById(id);
 const all = selector => document.querySelectorAll(selector);
 const host = $('drawing'), modal = $('modal'), form = $('options');
 const undo = [], redo = [];
 const camera = {zoom:1, pan:[0,0]};
-let current, comparison, comparing = false, busy = false;
+let current, comparison, player, comparing = false, busy = false;
 let tool = 'select', selection, gesture, vertical = true, toastTimer;
 
 function notify(message) {
@@ -68,6 +71,7 @@ function draw() {
     const title = comparing ? `<div class="sheet-title">${i ? 'Optimized' : 'Original'}<strong>${item.metrics.score.toFixed(3)}</strong></div>` : '';
     sheet.innerHTML = title + drawing(item, sheet.clientWidth, sheet.clientHeight, options);
   });
+  player?.paint();
   $('route-key').hidden = !options.routes || !current.routes.length;
   $('percent').textContent = `${Math.round(camera.zoom*100)}%`;
   $('minus').disabled = camera.zoom <= .5;
@@ -114,6 +118,10 @@ function render() {
   $('furniture').parentElement.hidden = !plan.furnished;
   $('routes').parentElement.hidden = !!message;
   document.body.classList.toggle('comparing',comparing);
+  document.body.classList.toggle('playing',!!player);
+  $('playback').hidden = $('transport').hidden = !player;
+  for (const id of ['project','import','export','help']) $(id).disabled = !!player;
+  $('compare').disabled = !!player && !player.result;
   $('results').hidden = !comparing;
   $('editor').setAttribute('aria-pressed', !comparing);
   $('compare').setAttribute('aria-pressed', comparing);
@@ -196,30 +204,31 @@ function showComparison(value) {
   document.querySelector('aside').scrollTop = 0;
   $('workspace').scrollIntoView({block:'nearest'});
 }
-$('compare').onclick = () => showComparison(true);
-$('editor').onclick = () => showComparison(false);
-form.onsubmit = async e => {
-  e.preventDefault();
+$('compare').onclick = () => player ? player.close(true) : showComparison(true);
+$('editor').onclick = () => player ? player.close(false) : showComparison(false);
+
+function startPlayback(replay) {
   if (busy || !current?.metrics) return;
+  closeMenus();
+  comparing = false;
   setTool('select');
   busy = true;
-  const controller = new AbortController();
-  dialog('Optimizing doors', `<p>Testing placements with the same sample points.</p><progress id="progress" max="${$('iterations').value}" value="0"></progress><div id="step" class="row">Preparing plan…</div><button class="outline wide" data-action="close">Cancel</button>`);
-  const cancel = () => { if (!modal.open) controller.abort(); };
-  modal.addEventListener('close',cancel);
-  try {
-    const result = await runSearch(current.plan, settings(), controller.signal, ({step,score}) => {
-      $('progress').value = step;
-      $('step').textContent = `Iteration ${step} of ${$('iterations').value} · Best score ${score.toFixed(3)}`;
-    });
-    if (!modal.open) return;
-    comparison = result;
-    modal.close();
+  player = new Playback(current, replay?.settings ?? settings(), replay, (result,compare,error) => {
+    player = null;
     busy = false;
-    showComparison(true);
-  } catch (error) { failure(error); }
-  finally { busy = false; modal.removeEventListener('close',cancel); }
-};
+    gesture = null;
+    host.style.cursor = '';
+    if (result) comparison = result;
+    if (compare) showComparison(true);
+    else render();
+    if (error) failure(error);
+  });
+  fit(); render();
+  document.querySelector('aside').scrollTop = 0;
+  $('workspace').scrollIntoView({block:'nearest'});
+  player.start();
+}
+form.onsubmit = e => { e.preventDefault(); startPlayback(); };
 
 function setTool(next) {
   tool = next;
@@ -343,14 +352,14 @@ async function place(p,index) {
 }
 
 host.onpointerdown = e => {
-  if (!current || busy || gesture || !e.isPrimary || e.button > 1) return;
+  if (!current || (busy && !player) || gesture || !e.isPrimary || e.button > 1) return;
   const index = doorIndex(e);
-  const pan = comparing || e.button === 1;
+  const pan = comparing || !!player || e.button === 1;
   gesture = {x:e.clientX,y:e.clientY, pan:[...camera.pan], index, start:coordinates(e), onlyPan:pan};
   host.setPointerCapture(e.pointerId);
 };
 host.onpointermove = e => {
-  if (!current || !e.isPrimary || busy) return;
+  if (!current || !e.isPrimary || (busy && !player)) return;
   if (!gesture) {
     if (!comparing && tool !== 'select') preview(coordinates(e));
     return;
@@ -426,9 +435,9 @@ async function importFile(file) {
   } catch (e) { failure(e); }
 }
 $('file').onchange = e => { importFile(e.target.files[0]); e.target.value = ''; };
-window.ondragover = e => { e.preventDefault(); $('drop').hidden = false; };
+window.ondragover = e => { e.preventDefault(); $('drop').hidden = busy; };
 window.ondragleave = e => { if (!e.relatedTarget) $('drop').hidden = true; };
-window.ondrop = e => { e.preventDefault(); $('drop').hidden = true; modal.close(); importFile(e.dataTransfer.files[0]); };
+window.ondrop = e => { e.preventDefault(); $('drop').hidden = true; if (busy) return; modal.close(); importFile(e.dataTransfer.files[0]); };
 
 function download(type) {
   const view = comparing ? comparison.after : current;
@@ -446,7 +455,7 @@ function download(type) {
 $('help').onclick = () => dialog('Using FlowPortals', `<h3>Start a plan</h3><p>Use New plan for a rectangle, import a file, or choose an example from the plan name menu. The last plan is saved in this browser. Export JSON to keep a copy.</p>
   <h3>Edit the layout</h3><p>Use Wall to divide a room. Press R to rotate the divider. Changing walls removes the example furniture. Use Door to connect rooms, or Entrance to choose a starting point on the perimeter.</p>
   <p>With Select, click a room to rename it. Drag a door to move it or click it to change its width. Drag empty space to pan and use the wheel to zoom.</p>
-  <h3>Compare</h3><p>Optimize doors tests different placements. Apply the result or return to the original. Ctrl/⌘ Z undoes edits, F fits the view and Esc exits a tool.</p>`);
+  <h3>Watch &amp; compare</h3><p>Optimize doors animates the tested placements. Pause with Space, step with the arrow keys or drag the timeline. Use Compare best plan to skip playback once the search finishes. Replay the run, apply the result or return to the original. Ctrl/⌘ Z undoes edits, F fits the view and Esc exits a tool.</p>`);
 $('info').onclick = () => dialog('About optimization', `<p>FlowPortals minimizes a score combining walking distance between sampled points and access from the entrance to each door. Lower is better. One measure can increase while the overall score improves.</p>
   <h3>Iterations &amp; sample points</h3><p>Iterations are the number of placements tested. More sample points cover more trips. Both increase run time. Walking routes show up to ten sample trips.</p>
   <h3>Advanced settings</h3><p>The seed repeats a set of trips. Step size sets how far doors move in normalized units. Decay reduces that distance each iteration. Higher temperature lets the search accept more uphill steps.</p>
@@ -464,6 +473,7 @@ const actions = {
   close:() => modal.close(), new:() => newPlan(), rename:() => newPlan(true),
   browse:() => { modal.close(); $('file').click(); },
   run:() => { modal.close(); form.requestSubmit(); },
+  replay:() => startPlayback(comparison),
   deselect:() => setTool('select'), swing:() => changeDoor('swing'), hinge:() => changeDoor('hinge'),
   delete:() => removeDoor(selection.door), editor:() => showComparison(false),
   apply:() => { remember(comparison.after,true); notify('Optimized placement applied. Undo to restore the original.'); },
@@ -487,6 +497,15 @@ document.addEventListener('click', e => {
 });
 window.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeMenus();
+  if (player && !e.target.matches('select')) {
+    if (e.key === 'Escape') player.close(false);
+    else if (e.key === ' ' && !e.target.matches('button')) { e.preventDefault(); player.toggle(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      player.seek(player.clock.index + (e.key === 'ArrowLeft' ? -1 : 1));
+    }
+    return;
+  }
   if (busy || modal.open || !current || e.target.matches('input')) return;
   const key = e.key.toLowerCase();
   if (e.metaKey || e.ctrlKey) {

@@ -135,6 +135,36 @@ export function bounds(view) {
   return {x,y,w:Math.max(...xs)-x,h:Math.max(...ys)-y};
 }
 
+function routeLines(routes,unit) {
+  return routes.map(route => `<polyline points="${route.join(' ')}" stroke="#e37d15" stroke-width="${unit*1.8}" stroke-dasharray="${unit*5} ${unit*4}" stroke-linejoin="round" fill="none"/>${dot(route[0],unit*3,'#e37d15')}${dot(route.at(-1),unit*3,'#e37d15')}`).join('');
+}
+
+// Reuse the plan, furniture and door symbols throughout playback. Never slide
+// diagonally through a room when the optimizer turns onto another wall.
+export function doorTransform(walls, at, next, fraction) {
+  const {wall} = nearest(walls,at,divider);
+  if (fraction && next && nearest(walls,next,divider).wall === wall) {
+    at = at.map((x,i) => x + fraction*(next[i]-x));
+  }
+  return `translate(${at}) rotate(${wallAngle(wall)})`;
+}
+
+export function moveDoors(host, view, frame, next, fraction, showRoutes) {
+  const paths = host.querySelector('.route-lines');
+  // Routes belong to exact optimizer states, not the in-between positions.
+  if (showRoutes) {
+    fraction = 0;
+    if (paths.dataset.frame !== String(frame.step) || frame.restored) {
+      paths.innerHTML = routeLines(frame.routes,Number(paths.dataset.unit));
+      paths.dataset.frame = frame.restored ? 'best' : frame.step;
+    }
+  }
+  frame.positions.forEach((at,i) => {
+    const door = host.querySelector(`[data-door="${i}"] > g`);
+    door.setAttribute('transform',doorTransform(view.walls,at,next?.positions[i],fraction));
+  });
+}
+
 export function drawing(view, width, height, options) {
   const {x,y,w,h} = bounds(view);
   const {plan} = view, {compare, zoom, pan, selection, drag} = options;
@@ -153,7 +183,7 @@ export function drawing(view, width, height, options) {
     return `<path data-room="${r.id}" d="${d}" fill="${fill}" stroke="${fill}" stroke-width="${unit*.9}"/>`;
   });
   const lines = view.walls.map(wall => segment(wall.a,wall.b,'#343948',thick*(wall.inward ? 1.52 : 1),'stroke-linecap="square"'));
-  const routes = options.routes && !drag ? view.routes.map(route => `<polyline points="${route.join(' ')}" stroke="#e37d15" stroke-width="${unit*1.8}" stroke-dasharray="${unit*5} ${unit*4}" stroke-linejoin="round" fill="none"/>${dot(route[0],unit*3,'#e37d15')}${dot(route.at(-1),unit*3,'#e37d15')}`).join('') : '';
+  const routes = options.routes && !drag ? routeLines(view.routes,unit) : '';
   const door = (spec,index) => opening(view,drag?.door===index ? {...spec,at:drag.at} : spec,index,thick,selection?.door===index,unit);
   const showFurniture = plan.furnished && options.furniture;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" text-anchor="middle" font-family="Inter,Roboto,Arial,sans-serif" role="img" aria-label="${escape(plan.name)} floor plan">
@@ -161,7 +191,7 @@ export function drawing(view, width, height, options) {
       ${options.dimensions ? dimension(x,y,w,0,unit)+dimension(x,y+h,h,-90,unit) : ''}
       ${surfaces.join('')}${showFurniture ? furniture : ''}${lines.join('')}${plan.furnished ? windows : ''}
       ${plan.doors.map(door).join('')}${plan.entrance ? door({at:plan.entrance},'entry') : ''}
-      <g pointer-events="none">${routes}${options.labels ? view.rooms.map(r => label(r,font)).join('') : ''}</g>
+      <g pointer-events="none"><g class="route-lines" data-unit="${unit}">${routes}</g>${options.labels ? view.rooms.map(r => label(r,font)).join('') : ''}</g>
       <g class="preview" pointer-events="none"></g>
     </g>
   </svg>`;

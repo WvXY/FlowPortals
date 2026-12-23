@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {blank} from '../studio/house.js';
-import {clearEntry, drawing, obj, openingAt, partition, roomAt} from '../studio/plan.js';
+import {clearEntry, doorTransform, drawing, obj, openingAt, partition, roomAt} from '../studio/plan.js';
+import {Playhead} from '../studio/playback.js';
+import {readSearch} from '../studio/search.js';
 
 const plan = blank('West & East', 10, 6);
 const view = {
@@ -41,4 +43,56 @@ test('export escapes user labels and preserves dimensions and wall connectivity'
   assert.match(svg,/10.00 m/);
   assert.doesNotMatch(svg,/NaN|undefined/);
   assert.equal(obj(plan), 'v 0 0 0\nv 10 0 0\nv 10 0 6\nv 0 0 6\nl 1 2\nl 2 3\nl 3 4\nl 4 1\n');
+});
+
+
+test('playhead respects the streamed buffer, speed, pause and best-frame hold', () => {
+  const clock = new Playhead(10);
+  clock.advance(clock.interval*8,1,2);
+  assert.equal(clock.index,2);
+  clock.seek(6,4);
+  assert.equal(clock.index,4);
+  clock.advance(clock.interval*5,2,10);
+  assert.equal(clock.index,4);
+  clock.paused = false;
+  clock.advance(clock.interval,2,10);
+  assert.equal(clock.index,6);
+  clock.advance(clock.interval*6,1,10);
+  assert.equal(clock.restored,false);
+  assert.equal(clock.advance(clock.interval,1,11),false);
+  assert.equal(clock.restored,true);
+  assert.equal(clock.advance(1200,1,11),true);
+});
+
+test('stream and replay keep rejected trials separate from the restored best', async () => {
+  const snapshot = (x,score) => ({metrics:{score},routes:[],plan:{doors:[{at:[x,1]}]}});
+  const records = [
+    {before:snapshot(0,2)},
+    {step:1,positions:[[1,1]],trial:1.8,accepted:true,score:1.8,routes:[]},
+    {step:2,positions:[[2,1]],trial:2.2,accepted:false,score:1.8,routes:[]},
+    {result:snapshot(1,1.8)},
+  ];
+  const encoded = new TextEncoder().encode(records.map(r => JSON.stringify(r)).join('\n')+'\n');
+  const stream = new ReadableStream({start(controller) {
+    controller.enqueue(encoded.slice(0,53));
+    controller.enqueue(encoded.slice(53));
+    controller.close();
+  }});
+  const seen = [];
+  const {frames,scores} = await readSearch(stream,{iterations:2},f => seen.push(f));
+  assert.deepEqual(scores,[2,1.8,1.8]);
+  assert.deepEqual(seen,frames.slice(0,3));
+  assert.equal(frames[2].accepted,false);
+  assert.deepEqual(frames.map(f => f.positions[0][0]),[0,1,2,1]);
+  assert.equal(frames[3].restored,true);
+});
+
+test('doors animate along walls, not across corners', () => {
+  const walls = [
+    {a:[0,0],b:[5,0],rooms:[0,1]},
+    {a:[5,0],b:[5,5],rooms:[0,1]},
+  ];
+  assert.equal(doorTransform(walls,[1,0],[3,0],.5),'translate(2,0) rotate(0)');
+  assert.equal(doorTransform(walls,[4,0],[5,1],.5),'translate(4,0) rotate(0)');
+  assert.equal(doorTransform(walls,[5,1],null,0),'translate(5,1) rotate(90)');
 });

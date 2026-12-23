@@ -234,3 +234,26 @@ def test_comparison_stream_includes_baseline_and_restored_result():
     )
     with pytest.raises(ValueError, match="Divide"):
         next(study("/api/optimize", {"plan": {"walls": BOX}}))
+
+
+def test_playback_includes_tested_doors_and_routes_even_on_rejection():
+    plan = example(0)
+    before = prepare(plan, SETTINGS)
+    *frames, restored = optimize(plan, SETTINGS)
+    assert any(not f["accepted"] for f in frames)
+    assert any(f["accepted"] for f in frames)
+    assert len({tuple(f["positions"][0]) for f in frames}) > 1
+    best = before["metrics"]["score"]
+    for frame in frames:
+        assert len(frame["positions"]) == len(plan["doors"])
+        candidate = dict(
+            plan, doors=[dict(plan["doors"][0], at=frame["positions"][0])]
+        )
+        shown = prepare(candidate, SETTINGS)
+        assert frame["trial"] == pytest.approx(shown["metrics"]["score"])
+        assert frame["routes"] == shown["routes"]
+        best = min(best, frame["trial"])
+        assert frame["score"] == pytest.approx(best)
+    final = restored["result"]
+    assert final["plan"]["entrance"] == before["plan"]["entrance"]
+    assert final["metrics"]["score"] == pytest.approx(best)

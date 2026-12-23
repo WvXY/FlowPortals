@@ -24,6 +24,11 @@ def mean_path_loss(layout, samples):
 
 def flow_loss(layout, samples, *, system):
     """Multi-door objective: successive trips plus weighted entrance access."""
+    return evaluate_flow(layout, samples, system=system)[0]
+
+
+def evaluate_flow(layout, samples, *, system):
+    """Return the score and the same traffic paths used to compute it."""
     if len(samples) < 2:
         raise ValueError("Expected at least two sample points")
     entrance = None
@@ -48,13 +53,14 @@ def flow_loss(layout, samples, *, system):
     # A disconnected plan must not win by dropping trips or walking through
     # walls. Keep the original normalization for every feasible placement.
     if any(path is None for path in paths):
-        return inf
-    traffic = sum(map(traffic_loss_func, paths[:traffic_count]))
+        return inf, []
+    traffic_paths = paths[:traffic_count]
+    traffic = sum(map(traffic_loss_func, traffic_paths))
     access = sum(
         traffic_loss_func(path) / len(destinations)
         for path in paths[traffic_count:]
     )
-    return traffic / (len(samples) / 2) + 2 * access
+    return traffic / (len(samples) / 2) + 2 * access, traffic_paths
 
 
 def entrance_loss_func(doors, target_dist=0.1):
