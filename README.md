@@ -44,6 +44,45 @@ In PowerShell, activate with `.venv\Scripts\Activate.ps1` and use
 instead of `export`. If `PythonCDT.Triangulation` is missing, check that the
 binding is installed in the same environment as the Python running the script.
 
+## Interactive floor plan editor
+
+After setup, start the local website from the repository root:
+
+```bash
+python e_studio.py
+```
+
+Open [FlowPortals](http://127.0.0.1:8765/) in a browser. No frontend build,
+external services or additional packages are required. Choose another port with
+`--port 8766`, or stop the server with Ctrl+C.
+
+1. Try the furnished example, choose a bundled case from the plan name menu,
+   or select **New plan**. Enter the outer dimensions in meters, then click
+   inside a room with **Wall** to split it. **Rotate** (`R`) changes direction.
+   Splits add connecting doors. **Erase** removes an interior wall or door.
+2. With **Select**, drag doors along walls, click a door to edit its width or
+   click a room to rename it. **Entrance** moves the fixed entry to a perimeter
+   wall. Drag the background to pan; use the wheel to zoom or `F` to fit.
+3. Choose **Optimize doors**. Compare the original and best placements on the
+   same trips, inspect the flow score and mean distances, or show sampled
+   **Walking routes**. **Apply optimized plan** accepts the changes; **Back to
+   editor** keeps the original. Undo works for applied results and imports.
+4. The last edited plan stays in this browser. **Export → JSON** saves an
+   editable copy, including door locations. SVG saves a drawing, OBJ saves
+   wall geometry only, and the comparison view also offers CSV metrics.
+
+**Import** or drag in a saved JSON plan or a flat OBJ with `v` vertices and `l`
+wall segments in XZ or XY, including a closed perimeter. OBJ units are meters;
+for the three preset cases only, the longer side is displayed as 14 m. The
+editor detects rooms, proposes connections for OBJ imports and supports one door
+per room pair. Limits: 256 KiB per file, 128 wall segments, 32 rooms and 32 doors.
+
+The editor uses the existing [flow objective and optimizer](docs/optimization.md).
+It draws seeded, area-weighted samples on the uncut mesh, so moving doors doesn't
+change the evaluation trips. Scores can differ from the CLI's rejection sampling.
+Furnishings and door swings are illustrative, not constraints or safety checks.
+Editing walls removes the furnished example's decorations.
+
 ## Run a case
 
 ```bash
@@ -122,6 +161,8 @@ scoring rules and the interactive API, see the [optimization guide](docs/optimiz
 Run `python -m pytest -q` from the repository root. The suite covers every
 bundled floor plan, routing parity, reversible door edits, optimization and
 headless rendering. Use `MPLBACKEND=Agg` on a machine without a display.
+The editor's JavaScript geometry and export tests can also be run with
+`node --test unittest/studio.test.mjs` (Node 22.7+; not needed to serve the site).
 Format Python with Black using `--line-length=80 --preview`.
 
 | Modules | Responsibility |
@@ -131,6 +172,7 @@ Format Python with Black using `--line-length=80 --preview`.
 | `s_*` | Door components, movement and reversible mesh edits |
 | `o_*` | Objectives and Metropolis-Hastings search |
 | `e_setup.py` | Shared layout, door and sample construction |
+| `e_studio.py`, `u_studio.py`, `studio/` | Local web server, editable plan model and browser UI |
 | Other `e_*` | Experiments, benchmarking and visualization |
 | `u_dashboard.py`, `u_flow_view.py` | Interactive playback, camera, export and floor-plan rendering |
 | `u_*` | Loaders, triangulation, path search and drawing utilities |

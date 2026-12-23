@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>FlowPortals · Floor plan editor</title>
+  <link rel="icon" href="portal.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="identity">
+      <div class="brand"><img src="portal.svg" alt="" width="34" height="36"><span>FlowPortals</span></div>
+      <div class="popup-anchor">
+        <button id="project" aria-haspopup="true" aria-expanded="false"><span id="name">Maple Residence</span><i data-icon="down"></i></button>
+        <div id="plans" class="menu" hidden>
+          <button data-action="new"><i data-icon="plus"></i>New floor plan</button>
+          <button data-action="rename"><i data-icon="edit"></i>Rename plan</button>
+          <div class="menu-label">Examples</div>
+          <button data-example="house"><i data-icon="house"></i>Maple Residence</button>
+          <button data-example="0"><i data-icon="plan"></i>Nested rooms</button>
+          <button data-example="1"><i data-icon="plan"></i>Five-room plan</button>
+          <button data-example="2"><i data-icon="plan"></i>Six-room plan</button>
+        </div>
+      </div>
+    </div>
+    <nav aria-label="Workspace">
+      <button id="editor" aria-pressed="true"><i data-icon="draft"></i>Editor</button>
+      <button id="compare" aria-pressed="false"><i data-icon="compare"></i>Compare</button>
+    </nav>
+    <div class="actions">
+      <button class="square" id="help" aria-label="How to use FlowPortals" title="How to use FlowPortals"><i data-icon="help"></i></button>
+      <button class="outline" id="import" aria-label="Import"><i data-icon="upload"></i><span>Import</span></button>
+      <div class="popup-anchor">
+        <button class="outline" id="export" aria-label="Export" aria-expanded="false" aria-haspopup="true"><i data-icon="download"></i><span>Export</span><i data-icon="down"></i></button>
+        <div id="exports" class="menu right" hidden>
+          <div class="menu-label" id="export-label">Current plan</div>
+          <button data-export="json"><i data-icon="code"></i>Editable plan · JSON</button>
+          <button data-export="svg"><i data-icon="image"></i>Floor plan · SVG</button>
+          <button data-export="obj"><i data-icon="box"></i>Wall geometry · OBJ</button>
+          <button data-export="csv" hidden><i data-icon="chart"></i>Comparison · CSV</button>
+        </div>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section id="workspace" aria-label="Floor plan canvas">
+      <div id="drawing"></div>
+      <div class="float history edit-only">
+        <button class="square" id="undo" disabled aria-label="Undo" title="Undo (Ctrl Z)"><i data-icon="undo"></i></button>
+        <button class="square" id="redo" disabled aria-label="Redo" title="Redo (Ctrl Shift Z)"><i data-icon="redo"></i></button>
+      </div>
+      <div class="float tools edit-only" role="group" aria-label="Drawing tools">
+        <button data-tool="select" title="Select or drag a door (V)" aria-pressed="true"><i data-icon="pointer"></i><span>Select</span></button>
+        <button data-tool="wall" title="Divide a room with a wall (W)" aria-pressed="false"><i data-icon="wall"></i><span>Wall</span></button>
+        <button data-tool="door" title="Add a door (D)" aria-pressed="false"><i data-icon="door"></i><span>Door</span></button>
+        <button data-tool="entrance" title="Place the entrance (E)" aria-pressed="false"><i data-icon="enter"></i><span>Entrance</span></button>
+        <b></b>
+        <button data-tool="erase" title="Erase an interior wall or door (X)" aria-pressed="false" class="square" aria-label="Erase"><i data-icon="erase"></i></button>
+      </div>
+      <div id="instruction" hidden>
+        <span id="hint"></span>
+        <button id="rotate" hidden><i data-icon="rotate"></i><span>Rotate</span></button>
+        <button class="square" data-action="deselect" aria-label="Close tool"><i data-icon="x"></i></button>
+      </div>
+      <div class="float zoom">
+        <button class="square" id="minus" aria-label="Zoom out"><i data-icon="minus"></i></button>
+        <button id="percent" title="Reset view">100%</button>
+        <button class="square" id="plus" aria-label="Zoom in"><i data-icon="plus"></i></button>
+        <b></b>
+        <button class="square" id="fit" aria-label="Fit plan to view" title="Fit plan to view (F)"><i data-icon="fit"></i></button>
+      </div>
+      <div class="key">
+        <span><em></em>Interior door</span><span><em></em>Entrance</span><span id="route-key" hidden><em></em>Walking route</span>
+      </div>
+      <div id="toast" role="status" hidden></div>
+      <div id="drop" hidden>Drop your OBJ or JSON plan here</div>
+    </section>
+    <aside>
+      <div id="panel" class="edit-only">
+        <section class="overview">
+          <div class="row"><h2>Floor plan</h2><button class="link" data-action="new"><i data-icon="plus"></i>New plan</button></div>
+          <div class="stats">
+            <div><strong id="rooms">–</strong>Rooms</div>
+            <div><strong id="doors">–</strong>Doors</div>
+            <div><strong id="area">–</strong>Total area</div>
+          </div>
+        </section>
+        <section id="selection" hidden></section>
+        <section id="settings">
+          <h2>Optimization <button id="info" aria-label="About door optimization"><i data-icon="info"></i></button></h2>
+          <p>Find door positions that shorten walking routes through your plan.</p>
+          <form id="options">
+            <div class="control">
+              <div class="row"><label for="iterations">Iterations</label><input type="number" name="iterations" id="iterations" min="1" max="1000" value="200" required></div>
+              <input type="range" aria-label="Iterations slider" data-input="iterations" min="10" max="1000" step="10" value="200">
+            </div>
+            <div class="control">
+              <div class="row"><label for="samples">Sample points</label><input type="number" name="samples" id="samples" min="10" max="300" value="100" required></div>
+              <input type="range" aria-label="Sample points slider" data-input="samples" min="10" max="300" step="5" value="100">
+            </div>
+            <details id="advanced">
+              <summary><i data-icon="sliders"></i>Advanced settings<i data-icon="down"></i></summary>
+              <label class="row">Random seed<input type="number" name="seed" min="0" max="99999" value="0" required></label>
+              <label class="row">Initial step size<input type="number" name="sigma" min="0.001" max="0.2" step="any" value="0.05" required></label>
+              <label class="row">Step decay<input type="number" name="decay" min="0.9" max="1" step="any" value="0.99" required></label>
+              <label class="row">Temperature<input type="number" name="temperature" min="0.001" max="1" step="any" value="0.01" required></label>
+              <button type="button" id="defaults" class="link">Restore defaults</button>
+            </details>
+            <div id="issue" hidden><p></p><button type="button" class="link" id="connect">Connect rooms automatically</button></div>
+            <button class="primary" id="run" disabled><i data-icon="stars"></i>Optimize doors</button>
+          </form>
+        </section>
+      </div>
+      <section id="results" hidden></section>
+      <section id="display">
+        <h2>View options</h2>
+        <label><i data-icon="tag"></i>Room labels<input type="checkbox" role="switch" id="labels" checked></label>
+        <label><i data-icon="sofa"></i>Furniture<input type="checkbox" role="switch" id="furniture" checked></label>
+        <label><i data-icon="ruler"></i>Dimensions<input type="checkbox" role="switch" id="dimensions" checked></label>
+        <label><i data-icon="route"></i>Walking routes<input type="checkbox" role="switch" id="routes"></label>
+      </section>
+    </aside>
+  </main>
+  <dialog id="modal" aria-labelledby="modal-heading"></dialog>
+  <input type="file" id="file" accept=".json,.obj" hidden>
+  <noscript>Enable JavaScript to use the floor plan editor.</noscript>
+</body>
+</html>

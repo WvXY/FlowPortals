@@ -1,0 +1,510 @@
+import {icon} from './icons.js';
+import {blank, maple} from './house.js';
+import {clamp, clearEntry, drawing, escape, highlight, nearest, obj, openingAt, partition, roomAt} from './plan.js';
+import {request, runSearch, results, csv} from './search.js';
+
+const $ = id => document.getElementById(id);
+const all = selector => document.querySelectorAll(selector);
+const host = $('drawing'), modal = $('modal'), form = $('options');
+const undo = [], redo = [];
+const camera = {zoom:1, pan:[0,0]};
+let current, comparison, comparing = false, busy = false;
+let tool = 'select', selection, gesture, vertical = true, toastTimer;
+
+function notify(message) {
+  clearTimeout(toastTimer);
+  $('toast').textContent = message;
+  $('toast').hidden = false;
+  toastTimer = setTimeout(() => $('toast').hidden = true, 4200);
+}
+
+function dialog(title, body) {
+  modal.innerHTML = `<div class="row"><h2 id="modal-heading">${title}</h2><button class="square" aria-label="Close" data-action="close">${icon('x')}</button></div>${body}`;
+  modal.showModal();
+  modal.querySelector('input')?.select();
+}
+
+function failure(error) {
+  if (error.name === 'AbortError') return;
+  if (modal.open) modal.close();
+  const message = error instanceof TypeError ? 'Could not reach the local editor. Check that the FlowPortals server is running.' : error.message;
+  dialog('Cannot complete that action', `<p>${escape(message)}</p><button class="wide outline" data-action="close">Close</button>`);
+}
+
+function settings() {
+  return Object.fromEntries([...new FormData(form)].map(([key,value]) => [key,Number(value)]));
+}
+
+function sliders() {
+  for (const input of all('[data-input]')) {
+    input.value = $(input.dataset.input).value;
+    input.style.setProperty('--percent', `${100*(input.value-input.min)/(input.max-input.min)}%`);
+  }
+}
+
+for (const input of all('[data-input]')) input.oninput = () => $(input.dataset.input).value = input.value;
+form.oninput = sliders;
+form.addEventListener('invalid', e => {
+  if (e.target.closest('details')) $('advanced').open = true;
+}, true);
+$('defaults').onclick = () => { form.reset(); sliders(); refreshSamples(); };
+form.onchange = e => {
+  if (['samples','seed'].includes(e.target.dataset.input || e.target.name)) refreshSamples();
+};
+sliders();
+
+function displayOptions() {
+  return Object.fromEntries([...all('#display input')].map(el => [el.id,el.checked]));
+}
+
+function draw() {
+  if (!current) return;
+  const items = comparing ? [comparison.before, comparison.after] : [current];
+  const options = {...displayOptions(), ...camera, compare:comparing, selection, drag:gesture?.drag};
+  const sheets = host.querySelectorAll('.sheet');
+  if (sheets.length !== items.length) host.innerHTML = '<div class="sheet"></div>'.repeat(items.length);
+  items.forEach((item,i) => {
+    const sheet = host.children[i];
+    const title = comparing ? `<div class="sheet-title">${i ? 'Optimized' : 'Original'}<strong>${item.metrics.score.toFixed(3)}</strong></div>` : '';
+    sheet.innerHTML = title + drawing(item, sheet.clientWidth, sheet.clientHeight, options);
+  });
+  $('route-key').hidden = !options.routes || !current.routes.length;
+  $('percent').textContent = `${Math.round(camera.zoom*100)}%`;
+  $('minus').disabled = camera.zoom <= .5;
+  $('plus').disabled = camera.zoom >= 4;
+}
+
+new ResizeObserver(draw).observe(host);
+$('display').onchange = draw;
+
+function fit() { camera.zoom = 1; camera.pan = [0,0]; draw(); }
+function zoom(factor, anchor=[0,0]) {
+  const next = clamp(camera.zoom*factor,.5,4);
+  camera.pan = camera.pan.map((x,i) => anchor[i] + (x-anchor[i])*next/camera.zoom);
+  camera.zoom = next;
+  draw();
+}
+$('plus').onclick = () => zoom(1.2);
+$('minus').onclick = () => zoom(1/1.2);
+$('percent').onclick = $('fit').onclick = fit;
+host.addEventListener('wheel', e => {
+  if (!current || (innerWidth <= 900 && !e.ctrlKey)) return;
+  e.preventDefault();
+  const rect = e.target.closest('.sheet').getBoundingClientRect();
+  zoom(Math.exp(-e.deltaY*.0015), [e.clientX-rect.left-rect.width/2,e.clientY-rect.top-rect.height/2]);
+}, {passive:false});
+
+function save() {
+  try { localStorage.setItem('flowportals.plan', JSON.stringify(current.plan)); }
+  catch { notify('Browser storage unavailable. Export JSON to save your edits.'); }
+}
+
+function render() {
+  const {rooms,plan,message} = current;
+  $('name').textContent = plan.name;
+  $('rooms').textContent = rooms.length;
+  $('doors').textContent = plan.doors.length;
+  $('area').innerHTML = `${Number(rooms.reduce((a,r) => a+r.area,0).toFixed(1))}<small> m²</small>`;
+  $('undo').disabled = !undo.length;
+  $('redo').disabled = !redo.length;
+  $('run').disabled = !!message;
+  $('issue').hidden = !message;
+  $('issue').querySelector('p').textContent = message;
+  $('connect').hidden = rooms.length < 2;
+  $('furniture').parentElement.hidden = !plan.furnished;
+  $('routes').parentElement.hidden = !!message;
+  document.body.classList.toggle('comparing',comparing);
+  $('results').hidden = !comparing;
+  $('editor').setAttribute('aria-pressed', !comparing);
+  $('compare').setAttribute('aria-pressed', comparing);
+  $('export-label').textContent = comparing ? 'Optimized plan' : 'Current plan';
+  document.querySelector('[data-export="csv"]').hidden = !comparing;
+  if (comparing) $('results').innerHTML = results(comparison);
+  inspector();
+  draw();
+}
+
+function remember(view, reset=false) {
+  if (current) {
+    undo.push(current);
+    if (undo.length > 50) undo.shift();
+  }
+  redo.length = 0;
+  comparison = null;
+  comparing = false;
+  current = view;
+  selection = null;
+  if (reset) { setTool('select'); fit(); }
+  save();
+  render();
+}
+
+function restore(from,to) {
+  if (busy || comparing || !from.length) return;
+  to.push(current);
+  current = from.pop();
+  comparison = null;
+  setTool('select');
+  fit(); save(); render(); refreshSamples();
+}
+$('undo').onclick = () => restore(undo, redo);
+$('redo').onclick = () => restore(redo, undo);
+
+async function load(path, data, reset=false) {
+  if (busy) return false;
+  busy = true;
+  try {
+    const view = await request(path,{...data, settings:form.checkValidity() ? settings() : {}});
+    remember(view,reset);
+    return true;
+  } catch (e) { failure(e); return false; }
+  finally { busy = false; }
+}
+
+// An edit is committed only once the engine accepts it; failed edits leave undo intact.
+function edit(change,connect=false) {
+  const plan = structuredClone(current.plan);
+  change(plan);
+  return load('prepare', {plan,connect});
+}
+$('connect').onclick = () => load('prepare',{plan:current.plan,connect:true});
+
+async function refreshSamples() {
+  if (!current || !form.checkValidity()) return;
+  const source = current, opts = settings();
+  comparison = null;
+  try {
+    const view = await request('prepare',{plan:source.plan,settings:opts});
+    if (source === current && JSON.stringify(opts) === JSON.stringify(settings())) {
+      current.routes = view.routes;
+      current.metrics = view.metrics;
+      draw();
+    }
+  } catch (e) { if (current === source) failure(e); }
+}
+
+function showComparison(value) {
+  if (busy || !current || comparing === value) return;
+  if (value && !comparison) {
+    if (current.message) return notify(current.message);
+    dialog('Compare door placements', `<p>Run the optimizer to see your original and optimized plans side by side, using the same walking trips. Your plan stays unchanged until you apply the result.</p><button class="primary" data-action="run">${icon('stars')} Optimize &amp; compare</button>`);
+    return;
+  }
+  comparing = value;
+  setTool('select');
+  fit(); render();
+  document.querySelector('aside').scrollTop = 0;
+  $('workspace').scrollIntoView({block:'nearest'});
+}
+$('compare').onclick = () => showComparison(true);
+$('editor').onclick = () => showComparison(false);
+form.onsubmit = async e => {
+  e.preventDefault();
+  if (busy || !current?.metrics) return;
+  setTool('select');
+  busy = true;
+  const controller = new AbortController();
+  dialog('Optimizing doors', `<p>Testing placements with the same sample points.</p><progress id="progress" max="${$('iterations').value}" value="0"></progress><div id="step" class="row">Preparing plan…</div><button class="outline wide" data-action="close">Cancel</button>`);
+  const cancel = () => { if (!modal.open) controller.abort(); };
+  modal.addEventListener('close',cancel);
+  try {
+    const result = await runSearch(current.plan, settings(), controller.signal, ({step,score}) => {
+      $('progress').value = step;
+      $('step').textContent = `Iteration ${step} of ${$('iterations').value} · Best score ${score.toFixed(3)}`;
+    });
+    if (!modal.open) return;
+    comparison = result;
+    modal.close();
+    busy = false;
+    showComparison(true);
+  } catch (error) { failure(error); }
+  finally { busy = false; modal.removeEventListener('close',cancel); }
+};
+
+function setTool(next) {
+  tool = next;
+  selection = null;
+  gesture = null;
+  for (const button of all('[data-tool]')) button.setAttribute('aria-pressed',button.dataset.tool === next);
+  const instructions = {
+    wall: 'Click a room to split it. A door is added automatically.',
+    door: 'Click a shared wall to add a door.',
+    entrance: 'Click an exterior wall to move the entrance.',
+    erase: 'Click a door or an interior wall to remove it.',
+  };
+  $('instruction').hidden = tool === 'select';
+  $('hint').textContent = instructions[next] || '';
+  $('rotate').hidden = tool !== 'wall';
+  host.style.cursor = next === 'select' ? '' : 'crosshair';
+  inspector(); draw();
+}
+
+function inspector() {
+  const panel = $('selection');
+  panel.hidden = !selection;
+  if (!selection) return;
+  const close = `<button class="square" data-action="deselect" aria-label="Deselect">${icon('x')}</button>`;
+  if (selection.room !== undefined) {
+    const room = current.rooms.find(r => r.id === selection.room);
+    panel.innerHTML = `<div class="row"><h2>Room · ${room.area.toFixed(1)} m²</h2>${close}</div>
+      <form><input aria-label="Room name" name="label" maxlength="40" required value="${escape(room.name)}"><button class="outline">Rename</button></form>`;
+    panel.querySelector('form').onsubmit = e => {
+      e.preventDefault();
+      const name = e.target.elements.label.value;
+      edit(plan => plan.labels[current.rooms.indexOf(room)].name = name);
+    };
+  } else if (selection.door === 'entry') {
+    panel.innerHTML = `<div class="row"><h2>Entrance</h2>${close}</div><p>Drag along an outside wall. The entrance stays fixed during optimization.</p>`;
+  } else {
+    const i = selection.door, door = current.plan.doors[i];
+    panel.innerHTML = `<div class="row"><h2>Interior door ${i+1}</h2>${close}</div>
+      <label class="row">Width (m)<input id="door-width" type="number" min="0.05" max="100" step="any" required value="${door.width}"></label>
+      <div class="row"><button class="outline" data-action="swing">Flip swing</button><button class="outline" data-action="hinge">Flip hinge</button>
+        <button class="square danger" data-action="delete" aria-label="Delete door">${icon('trash')}</button></div><p>Drag the door along a shared wall.</p>`;
+    $('door-width').onchange = e => { if (e.target.reportValidity()) changeDoor('width',e.target.valueAsNumber); };
+  }
+}
+async function changeDoor(key,value) {
+  const index = selection.door;
+  if (await edit(plan => plan.doors[index][key] = value ?? -plan.doors[index][key])) {
+    selection = {door:index}; inspector(); draw();
+  } else inspector();
+}
+function removeDoor(i) { return edit(plan => plan.doors.splice(i,1)); }
+
+function coordinates(e) {
+  const matrix = host.querySelector('.world').getScreenCTM();
+  const {x,y} = new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());
+  return [x,y];
+}
+function doorIndex(e) {
+  const index = e.target.closest('[data-door]')?.dataset.door;
+  if (index !== undefined) return index === 'entry' ? index : Number(index);
+}
+function nearestPartition(p) {
+  const match = nearest(current.walls,p,w => !w.inward);
+  return match && match.gap*host.querySelector('.world').getScreenCTM().a < 18 ? match.wall : null;
+}
+function preview(p) {
+  const layer = host.querySelector('.preview');
+  let shape = '';
+  if (tool === 'wall') {
+    const line = partition(current,p,vertical);
+    if (line) {
+      shape = highlight(...line);
+      const cross = partition(current,p,!vertical);
+      if (cross) {
+        const k = vertical ? 0 : 1;
+        const spans = cross.map(end => Math.abs(end[k]-line[0][k]).toFixed(1)+' m');
+        $('hint').textContent = `${vertical ? 'Left / right' : 'Top / bottom'}: ${spans.join(' / ')} · Click to split`;
+      }
+    } else $('hint').textContent = 'Click inside a room to split it.';
+  } else if (tool === 'erase') {
+    const wall = nearestPartition(p);
+    if (wall) shape = highlight(wall.a,wall.b,'#d33a55');
+  } else if (tool !== 'select') {
+    const entry = tool === 'entrance', match = openingAt(current,p,entry);
+    if (match) shape = `<circle cx="${match.at[0]}" cy="${match.at[1]}" r=".18" fill="${entry ? '#079e88' : '#6944ed'}" stroke="white" stroke-width=".04"/>`;
+  }
+  layer.innerHTML = shape;
+}
+$('rotate').onclick = () => { vertical = !vertical; $('hint').textContent = `Click to add a ${vertical ? 'vertical' : 'horizontal'} wall.`; };
+
+async function place(p,index) {
+  if (tool === 'wall') {
+    const line = partition(current,p,vertical);
+    if (!line) return notify('Choose a point inside a room, away from the wall.');
+    await edit(plan => {
+      clearEntry(plan,line);
+      plan.walls.push(line);
+      plan.furnished = false;
+      // Re-center labels when a partition would cut through their text.
+      const wall = {a:line[0], b:line[1]};
+      plan.labels = plan.labels.filter(l => !/^Room \d+$/.test(l.name) && nearest([wall],l.at).gap > .7);
+    }, true);
+  } else if (tool === 'erase') {
+    if (Number.isInteger(index)) return removeDoor(index);
+    const wall = nearestPartition(p);
+    if (!wall) return notify('Choose an interior wall or a movable door.');
+    await edit(plan => {
+      plan.walls.splice(current.walls.indexOf(wall),1);
+      plan.labels = plan.labels.filter(l => !/^Room \d+$/.test(l.name));
+      plan.doors = plan.doors.filter(d => nearest([wall],d.at).gap > .001);
+      plan.furnished = false;
+    },true);
+  } else {
+    const entry = tool === 'entrance', match = openingAt(current,p,entry);
+    if (!match || match.gap * host.querySelector('.world').getScreenCTM().a > 40) return notify(entry ? 'Choose an exterior wall.' : 'Choose a shared wall longer than 0.9 m.');
+    if (await edit(plan => {
+      if (entry) plan.entrance = match.at;
+      else plan.doors.push({at:match.at,width:.9});
+    })) setTool('select');
+  }
+}
+
+host.onpointerdown = e => {
+  if (!current || busy || gesture || !e.isPrimary || e.button > 1) return;
+  const index = doorIndex(e);
+  const pan = comparing || e.button === 1;
+  gesture = {x:e.clientX,y:e.clientY, pan:[...camera.pan], index, start:coordinates(e), onlyPan:pan};
+  host.setPointerCapture(e.pointerId);
+};
+host.onpointermove = e => {
+  if (!current || !e.isPrimary || busy) return;
+  if (!gesture) {
+    if (!comparing && tool !== 'select') preview(coordinates(e));
+    return;
+  }
+  const g = gesture, dx = e.clientX-g.x, dy = e.clientY-g.y;
+  if (Math.hypot(dx,dy) < 4 && !g.moved) return;
+  g.moved = true;
+  if (!g.onlyPan && tool === 'select' && g.index !== undefined) {
+    const entry = g.index === 'entry', door = current.plan.doors[g.index];
+    const match = openingAt(current,coordinates(e),entry,door?.width,door?.at);
+    if (!match) return;
+    g.drag = {door:g.index,at:match.at};
+  } else if (g.onlyPan || tool === 'select') {
+    camera.pan = [g.pan[0]+dx,g.pan[1]+dy];
+    host.style.cursor = 'grabbing';
+  } else return preview(coordinates(e));
+  draw();
+};
+host.onpointerup = async e => {
+  if (!gesture || !e.isPrimary) return;
+  const g = gesture;
+  gesture = null;
+  host.style.cursor = tool === 'select' ? '' : 'crosshair';
+  if (g.onlyPan) return;
+  if (g.drag) {
+    await edit(plan => {
+      if (g.index === 'entry') plan.entrance = g.drag.at;
+      else plan.doors[g.index].at = g.drag.at;
+    });
+    return draw();
+  }
+  if (tool !== 'select') {
+    host.querySelector('.preview').innerHTML = '';
+    return place(coordinates(e),g.index);
+  }
+  if (g.moved) return;
+  const room = roomAt(current,g.start);
+  selection = g.index !== undefined ? {door:g.index} : room && {room:room.id};
+  inspector(); draw();
+};
+host.onpointercancel = () => { gesture = null; draw(); };
+host.onpointerleave = () => {
+  if (gesture || !current) return;
+  host.querySelector('.preview').innerHTML = '';
+  if (tool === 'wall') $('hint').textContent = `Click to add a ${vertical ? 'vertical' : 'horizontal'} wall and door.`;
+};
+
+function newPlan(rename=false) {
+  dialog(rename ? 'Rename plan' : 'New floor plan', `<form id="create"><label>Plan name<input name="title" maxlength="60" required value="${rename ? escape(current.plan.name) : 'Untitled plan'}"></label>
+    ${rename ? '' : `<div class="row">${['Width','Depth'].map((label,i) => `<label>${label} (m)<input type="number" name="${label}" required min="2" max="1000" step="any" value="${i ? 9 : 12}"></label>`).join('')}</div><p>Start with an outer rectangle, then click inside to divide it into rooms.</p>`}
+    <button class="primary">${rename ? 'Save name' : 'Create floor plan'}</button></form>`);
+  $('create').onsubmit = async e => {
+    e.preventDefault();
+    const values = new FormData(e.target), name = values.get('title');
+    modal.close();
+    if (rename) return edit(plan => plan.name = name);
+    const plan = blank(name,Number(values.get('Width')),Number(values.get('Depth')));
+    if (await load('prepare',{plan},true)) { vertical = true; setTool('wall'); }
+  };
+}
+
+$('import').onclick = () => dialog('Import floor plan', `<p>Open an editable FlowPortals JSON plan or a flat Wavefront OBJ file (up to 256 KB).</p>
+  <p>For OBJ, use vertices and lines in XZ or XY, in meters. Close the outside walls. We’ll add doors and an entrance for you.</p>
+  <button class="primary" data-action="browse">${icon('upload')} Choose file</button><p>You can also drop a file onto the canvas.</p>`);
+async function importFile(file) {
+  if (!file) return;
+  try {
+    if (file.size > 262144) throw new Error('Choose a file no larger than 256 KB.');
+    const text = await file.text();
+    if (/\.obj$/i.test(file.name)) await load('import',{text,name:file.name.slice(0,-4)},true);
+    else if (/\.json$/i.test(file.name)) await load('prepare',{plan:JSON.parse(text)},true);
+    else throw new Error('Choose a FlowPortals JSON plan or OBJ file.');
+  } catch (e) { failure(e); }
+}
+$('file').onchange = e => { importFile(e.target.files[0]); e.target.value = ''; };
+window.ondragover = e => { e.preventDefault(); $('drop').hidden = false; };
+window.ondragleave = e => { if (!e.relatedTarget) $('drop').hidden = true; };
+window.ondrop = e => { e.preventDefault(); $('drop').hidden = true; modal.close(); importFile(e.dataTransfer.files[0]); };
+
+function download(type) {
+  const view = comparing ? comparison.after : current;
+  const data = {
+    json: () => JSON.stringify(view.plan,null,2), obj: () => obj(view.plan), csv: () => csv(comparison),
+    svg: () => drawing(view,1500,1100,{...displayOptions(),zoom:1,pan:[0,0]}),
+  }[type]();
+  const link = document.createElement('a');
+  link.download = view.plan.name + (comparing ? '-optimized' : '') + '.' + type;
+  link.href = URL.createObjectURL(new Blob([data],{type:'application/octet-stream'}));
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href),10000);
+}
+
+$('help').onclick = () => dialog('Using FlowPortals', `<h3>Start a plan</h3><p>Use New plan for a rectangle, import a file, or choose an example from the plan name menu. The last plan is saved in this browser. Export JSON to keep a copy.</p>
+  <h3>Edit the layout</h3><p>Use Wall to divide a room. Press R to rotate the divider. Changing walls removes the example furniture. Use Door to connect rooms, or Entrance to choose a starting point on the perimeter.</p>
+  <p>With Select, click a room to rename it. Drag a door to move it or click it to change its width. Drag empty space to pan and use the wheel to zoom.</p>
+  <h3>Compare</h3><p>Optimize doors tests different placements. Apply the result or return to the original. Ctrl/⌘ Z undoes edits, F fits the view and Esc exits a tool.</p>`);
+$('info').onclick = () => dialog('About optimization', `<p>FlowPortals minimizes a score combining walking distance between sampled points and access from the entrance to each door. Lower is better. One measure can increase while the overall score improves.</p>
+  <h3>Iterations &amp; sample points</h3><p>Iterations are the number of placements tested. More sample points cover more trips. Both increase run time. Walking routes show up to ten sample trips.</p>
+  <h3>Advanced settings</h3><p>The seed repeats a set of trips. Step size sets how far doors move in normalized units. Decay reduces that distance each iteration. Higher temperature lets the search accept more uphill steps.</p>
+  <p>Furniture and door swings are illustrations. They don’t constrain the search or certify clearance.</p>`);
+
+const menus = {project:'plans',export:'exports'};
+function closeMenus(except) {
+  for (const [button,id] of Object.entries(menus)) {
+    if (button === except) continue;
+    $(id).hidden = true;
+    $(button).setAttribute('aria-expanded',false);
+  }
+}
+const actions = {
+  close:() => modal.close(), new:() => newPlan(), rename:() => newPlan(true),
+  browse:() => { modal.close(); $('file').click(); },
+  run:() => { modal.close(); form.requestSubmit(); },
+  deselect:() => setTool('select'), swing:() => changeDoor('swing'), hinge:() => changeDoor('hinge'),
+  delete:() => removeDoor(selection.door), editor:() => showComparison(false),
+  apply:() => { remember(comparison.after,true); notify('Optimized placement applied. Undo to restore the original.'); },
+};
+document.addEventListener('click', e => {
+  const button = e.target.closest('button');
+  closeMenus(button?.id);
+  if (!button || (busy && !modal.contains(button))) return;
+  if (menus[button.id]) {
+    const menu = $(menus[button.id]);
+    menu.hidden = !menu.hidden;
+    button.setAttribute('aria-expanded', !menu.hidden);
+    return;
+  }
+  const data = button.dataset;
+  if (data.action) actions[data.action]();
+  if (data.tool) setTool(data.tool);
+  if (data.export && current) download(data.export);
+  if (data.example === 'house') load('prepare',{plan:maple()},true);
+  else if (data.example) load('example',{index:Number(data.example),name:button.textContent.trim()},true);
+});
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeMenus();
+  if (busy || modal.open || !current || e.target.matches('input')) return;
+  const key = e.key.toLowerCase();
+  if (e.metaKey || e.ctrlKey) {
+    if (key === 'z') { e.preventDefault(); $(e.shiftKey ? 'redo' : 'undo').click(); }
+    return;
+  }
+  if (key === 'f') fit();
+  if (comparing) return;
+  const tools = {v:'select',w:'wall',d:'door',e:'entrance',x:'erase',escape:'select'};
+  if (tools[key]) setTool(tools[key]);
+  if (key === 'r' && tool === 'wall') $('rotate').click();
+  if (key === 'delete' && Number.isInteger(selection?.door)) removeDoor(selection.door);
+});
+
+async function initialize() {
+  let plan;
+  try { plan = JSON.parse(localStorage.getItem('flowportals.plan')); } catch { /* No saved plan. */ }
+  if (plan && await load('prepare',{plan},true)) return;
+  await load('prepare',{plan:maple()},true);
+}
+initialize();
