@@ -1,5 +1,6 @@
 // Small stroke icons share a single 24-unit grid with the editor controls.
 const paths = {
+  gallery: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   layers: 'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5', up:'m6 15 6-6 6 6',
   dots: 'M4 7h.2M12 4h.2M18 8h.2M9 12h.2M16 15h.2M5 18h.2M12 20h.2M21 18h.2',
   mesh: 'M3 5l12-2 6 8-3 10-14-2zM3 5l7 8 5-10m6 8-11 2 8 8M4 19l6-6',

@@ -119,6 +119,42 @@ def test_examples(index, count):
     json.dumps(result, allow_nan=False)
 
 
+@pytest.mark.parametrize(
+    "slug, rooms, doors",
+    [
+        ("twin-studios", 2, 1),
+        ("switchback-gallery", 5, 4),
+        ("harbor-clinic", 8, 7),
+        ("courtyard-office", 7, 6),
+        ("prism-library", 5, 5),
+    ],
+)
+def test_editable_gallery_demos(slug, rooms, doors):
+    source = example(slug)
+    before = prepare(source)
+    assert len(before["rooms"]) == rooms
+    assert len(before["plan"]["doors"]) == doors
+    assert not before["message"]
+    assert {r["name"] for r in before["rooms"]} == {
+        r["name"] for r in source["labels"]
+    }
+    assert prepare(before["plan"]) == before
+    *frames, final = optimize(before["plan"], {"iterations": 25})
+    after = final["result"]
+    assert len(frames) == 25
+    assert after["metrics"]["score"] < before["metrics"]["score"]
+    assert after["plan"]["entrance"] == source["entrance"]
+    assert prepare(after["plan"])["metrics"] == pytest.approx(after["metrics"])
+    source["doors"].clear()
+    assert len(example(slug)["doors"]) == doors
+
+
+@pytest.mark.parametrize("unknown", ["not-a-plan", "../configs.toml", -1, None])
+def test_gallery_rejects_unlisted_templates(unknown):
+    with pytest.raises(ValueError, match="examples gallery"):
+        example(unknown)
+
+
 def test_studio_layout_optimization():
     walls = [
         [[0, 0], [14, 0]],

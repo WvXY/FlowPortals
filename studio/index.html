@@ -17,7 +17,8 @@
         <div id="plans" class="menu" hidden>
           <button data-action="new"><i data-icon="plus"></i>New floor plan</button>
           <button data-action="rename"><i data-icon="edit"></i>Rename plan</button>
-          <div class="menu-label">Examples</div>
+          <button data-action="gallery"><i data-icon="gallery"></i>Browse examples</button>
+          <div class="menu-label">Quick access</div>
           <button data-example="house"><i data-icon="house"></i>Maple Residence</button>
           <button data-example="0"><i data-icon="plan"></i>Nested rooms</button>
           <button data-example="1"><i data-icon="plan"></i>Five-room plan</button>
@@ -111,7 +112,12 @@
     <aside>
       <div id="panel" class="edit-only">
         <section class="overview">
-          <div class="row"><h2>Floor plan</h2><button class="link" data-action="new"><i data-icon="plus"></i>New plan</button></div>
+          <div class="row"><h2>Floor plan</h2>
+            <div class="plan-links">
+              <button class="link" data-action="gallery" aria-haspopup="dialog"><i data-icon="gallery"></i>Examples</button>
+              <button class="link" data-action="new"><i data-icon="plus"></i>New plan</button>
+            </div>
+          </div>
           <div class="stats">
             <div><strong id="rooms">–</strong>Rooms</div>
             <div><strong id="doors">–</strong>Doors</div>

@@ -285,3 +285,31 @@ body.playing #drawing [data-door]:not([data-door="entry"]) path:first-child { fi
   body.comparing #map-legend { bottom:calc(50% + 6px) }
 }
 @media (max-width:355px) { #percent { display:none } }
+
+.plan-links { display:flex; align-items:center; gap:10px }
+.plan-links .link + .link::before { content:''; height:15px; width:1px; background:var(--line); margin-right:5px }
+.overview h2 { white-space:nowrap }
+@media (max-width:355px) { .plan-links .icon { display:none } }
+dialog:has(#example-grid) { width:min(970px,94vw); max-height:90dvh; padding:24px; scrollbar-width:thin }
+#example-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:15px; margin-top:20px }
+#example-grid article { display:flex; flex-direction:column; border:1px solid var(--line); border-radius:12px; overflow:hidden; font-size:13px; color:var(--muted); transition:border-color .15s, box-shadow .15s }
+#example-grid article:is(:hover,:focus-within) { border-color:#b7a6fc; box-shadow:var(--lift) }
+#example-grid article[aria-busy] { min-height:240px; align-items:center; justify-content:center; background:#f9f9fc }
+#example-grid .open-example { display:flex; flex-direction:column; align-items:stretch; gap:0; height:auto; border-radius:0; text-align:left; white-space:normal; padding:0; flex:1 }
+#example-grid .open-example:hover { background:white }
+#example-grid .open-example:focus-visible { outline-offset:-3px }
+.example-image { display:block; height:clamp(118px,15vh,156px); background:radial-gradient(circle,#dce0ec .8px,transparent 1px) 0 0 / 13px 13px #f8f9fc; border-bottom:1px solid var(--line) }
+.example-image svg { display:block; width:100%; height:100%; pointer-events:none }
+.open-example strong { padding:12px 14px 0; color:var(--ink); font-size:15px; font-weight:650; letter-spacing:-.25px }
+.open-example:hover strong { color:var(--purple) }
+.example-hint { font-weight:400; padding:4px 14px 9px; font-size:13px; line-height:1.4; color:var(--muted) }
+#example-grid article .row { font-size:12px; margin:0 14px; border-top:1px solid var(--line); padding:6px 0; gap:4px }
+#example-grid .demo { font-size:12px; gap:4px; min-height:30px }
+#example-grid .demo .icon { fill:currentColor; width:14px; height:14px }
+@media (max-width:840px) { #example-grid { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+@media (max-width:580px) {
+  dialog:has(#example-grid) { padding:16px }
+  #example-grid { grid-template-columns:1fr; margin-top:14px }
+  #example-grid .demo { font-size:13px; min-height:36px }
+  .example-image { height:125px }
+}

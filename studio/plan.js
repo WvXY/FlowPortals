@@ -97,7 +97,7 @@ function swing(width, hinge, direction, color, thick, selected) {
   </g>`;
 }
 
-function opening(view, door, index, thick, selected, unit) {
+function opening(view, door, index, thick, selected, unit, thumbnail=false) {
   const entry = index === 'entry', at = door.at;
   const {wall} = nearest(view.walls, at, entry ? w => w.inward : divider);
   const width = entry ? Math.min(1, length(wall)*.70) : door.width;
@@ -109,7 +109,7 @@ function opening(view, door, index, thick, selected, unit) {
     ${swing(width,door.hinge ?? 1,direction,color,thick,selected)}
     <rect x="${-width/2}" y="${-thick*1.7}" width="${width}" height="${thick*3.4}" fill="transparent"/>
   </g>`;
-  if (entry) {
+  if (entry && !thumbnail) {
     const [nx,ny] = wall.inward;
     const offset = Math.abs(nx)>.5 ? 44 : 34;
     graphic += `<g fill="${teal}" transform="translate(${at}) scale(${unit})">
@@ -169,13 +169,13 @@ export function projection(view, width, height, options) {
   const {x,y,w,h} = bounds(view);
   const {compare, zoom, pan} = options;
   const small = width < 600, compact = height < 720, mobile = width < 450;
-  const padX = mobile ? 71 : small ? 88 : 122;
-  const padY = compare ? (height < 440 ? 150 : 180) : compact ? (mobile ? 191 : 209) : 225;
-  const footer = options.mapped && width<=640 && !compare ? 45 : 0;
+  const padX = options.thumbnail ? 42 : mobile ? 71 : small ? 88 : 122;
+  const padY = options.thumbnail ? 42 : compare ? (height < 440 ? 150 : 180) : compact ? (mobile ? 191 : 209) : 225;
+  const footer = options.mapped && width<=640 && !compare && !options.thumbnail ? 45 : 0;
   const fit = Math.max(.01,Math.min((width-padX)/w,(height-padY-footer)/h));
   const scale = fit*zoom, unit = 1/fit;
   const tx = width/2 - (x+w/2)*scale + pan[0] + (options.dimensions ? 10 : 0);
-  const ty = (height-footer)/2 - (y+h/2)*scale + pan[1] + (compare ? 0 : 6);
+  const ty = (height-footer)/2 - (y+h/2)*scale + pan[1] + (compare || options.thumbnail ? 0 : 6);
   return {x,y,w,h,fit,unit,transform:`translate(${tx} ${ty}) scale(${scale})`};
 }
 
@@ -192,7 +192,7 @@ export function drawing(view, width, height, options) {
   const {plan} = view, {selection,drag} = options;
   const {x,y,w,h,fit,unit,transform} = projection(view,width,height,options);
   const small = width < 600, mobile = width < 450;
-  const thick = Math.max(Math.max(w,h)*.008,unit*2.5);
+  const thick = Math.max(Math.max(w,h)*.008,unit*(options.thumbnail ? 4 : 2.5));
   const font = unit * clamp(fit*.29, mobile ? 9 : small ? 11 : 12, 16);
   const surfaces = view.rooms.map(r => {
     const d = r.triangles.map(t => `M${t.join('L')}Z`).join('');
@@ -201,7 +201,7 @@ export function drawing(view, width, height, options) {
   });
   const lines = view.walls.map(wall => segment(wall.a,wall.b,'#343948',thick*(wall.inward ? 1.52 : 1),'stroke-linecap="square"'));
   const routes = options.routes && !drag ? routeLines(view.routes,unit) : '';
-  const door = (spec,index) => opening(view,drag?.door===index ? {...spec,at:drag.at} : spec,index,thick,selection?.door===index,unit);
+  const door = (spec,index) => opening(view,drag?.door===index ? {...spec,at:drag.at} : spec,index,thick,selection?.door===index,unit,options.thumbnail);
   const showFurniture = plan.furnished && options.furniture;
   const mesh = options.mesh ? view.rooms.flatMap(r => r.triangles).map(t => `<path d="M${t.join('L')}Z" stroke="#566787" stroke-opacity=".42" stroke-width="${unit*.75}" fill="none"/>`).join('') : '';
   const points = options.points && view.traffic?.length ? [view.traffic[0][0],...view.traffic.map(path => path.at(-1))].map(p => dot(p,unit*2.6,'#27366a')).join('') : '';

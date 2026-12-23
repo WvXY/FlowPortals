@@ -1,8 +1,10 @@
 """Headless editor model. Public coordinates are metres, with Y increasing down."""
 
+import json
 from collections import defaultdict
 from itertools import combinations, pairwise
 from math import dist, fsum, isfinite
+from pathlib import Path
 
 import numpy as np
 
@@ -15,6 +17,12 @@ from s_door_system import DoorSystem
 from s_ecs import ECS
 from u_obj_loader import UObjData, _indices
 
+# Select shipped templates by identifier, never by a path supplied by a client.
+_EXAMPLES = {
+    file.stem: file
+    for file in (Path(__file__).resolve().parent / "examples").glob("*.json")
+    if file.is_file() and not file.is_symlink()
+}
 _MAX_WALLS = 128
 _MAX_ROOMS = 32
 _MAX_DOORS = 32
@@ -119,9 +127,11 @@ def import_obj(text, name):
 
 
 def example(index):
-    """Project a configured layout, including its actual initial door placements."""
+    """Load a fresh editable template or project a configured benchmark case."""
+    if isinstance(index, str) and index in _EXAMPLES:
+        return json.loads(_EXAMPLES[index].read_text(encoding="utf-8"))
     if type(index) is not int or index not in range(3):
-        raise ValueError("Choose example 0, 1 or 2.")
+        raise ValueError("Choose a plan from the examples gallery.")
     layout, config = load_case(index)
     points = np.array([vertex.xy for vertex in layout.verts])
     scale = 14 / np.ptp(points, axis=0).max()

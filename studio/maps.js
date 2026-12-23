@@ -77,6 +77,18 @@ function paint(surface,field,peak) {
   surface.directions.innerHTML = arrows(field);
 }
 
+// Gallery thumbnails are static, unlike the live canvas used during search.
+export function previewLayer(view,mode) {
+  const field = computeField(view,mode);
+  const {x,y,w,h,cols,rows} = field.grid;
+  const canvas = document.createElement('canvas');
+  canvas.width = cols;
+  canvas.height = rows;
+  const pixels = colorize(field,sharedPeak([field]));
+  canvas.getContext('2d').putImageData(new ImageData(pixels,cols,rows),0,0);
+  return `<image x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none" opacity=".8" href="${canvas.toDataURL()}"/>`;
+}
+
 function legend(field,peak,preview) {
   if (field.mode==='heat') {
     const n = field.trips;

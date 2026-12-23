@@ -56,9 +56,10 @@ Open [FlowPortals](http://127.0.0.1:8765/) in a browser. No frontend build,
 external services or additional packages are required. Choose another port with
 `--port 8766`, or stop the server with Ctrl+C.
 
-1. Try the furnished example, choose a bundled case from the plan name menu,
-   or select **New plan**. Enter the outer dimensions in meters, then click
-   inside a room with **Wall** to split it. **Rotate** (`R`) changes direction.
+1. Select **Examples** beside **New plan** to try an editable layout or watch
+   a demo. For a blank layout, choose **New plan**. Enter the outer dimensions
+   in meters, then click inside a room with **Wall** to split it. **Rotate** (`R`)
+   changes direction.
    Splits add connecting doors. **Erase** removes an interior wall or door.
 2. With **Select**, drag doors along walls, click a door to edit its width or
    click a room to rename it. **Entrance** moves the fixed entry to a perimeter
@@ -77,6 +78,25 @@ external services or additional packages are required. Choose another port with
 4. The last edited plan stays in this browser. **Export → JSON** saves an
    editable copy, including door locations. SVG saves a drawing, OBJ saves
    wall geometry only, and the comparison view also offers CSV metrics.
+
+### Try the example plans
+
+In **Editor → Examples**, click a floor plan to explore it or **Play demo** to
+start optimization immediately. The gallery opens a fresh copy with a suggested
+visualization and uses your current search settings. Return to Editor and use
+**Undo** to restore your previous plan. Export JSON first to keep a permanent
+copy; undo history lasts only until the page reloads.
+
+| Editable example | Rooms / doors | What to look for |
+| --- | --- | --- |
+| [Twin Studios](examples/twin-studios.json) | 2 / 1 | Watch walking routes change as a single door moves. |
+| [Switchback Gallery](examples/switchback-gallery.json) | 5 / 4 | Start here for an obvious change: alternating door positions force long detours. |
+| [Harbor Clinic](examples/harbor-clinic.json) | 8 / 7 | Use the traffic heatmap to find busy corridor sections. |
+| [Courtyard Office](examples/courtyard-office.json) | 7 / 6 | Compare entrance distances in the two wings of a U-shaped building. |
+| [Prism Library](examples/prism-library.json) | 5 / 5 | Inspect the mesh and alternative routes around the archive. |
+
+Each linked file works with **Import**. The gallery also includes Maple Residence
+and the three original benchmark plans.
 
 ### Visualize walking patterns
 

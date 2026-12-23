@@ -1,6 +1,8 @@
 // Tests for the browser-independent drawing and geometry helpers. Run with node --test.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
+import {examples, suggestedView} from '../studio/examples.js';
 import {blank} from '../studio/house.js';
 import {clearEntry, doorTransform, drawing, obj, openingAt, partition, projection, roomAt} from '../studio/plan.js';
 import {Playhead} from '../studio/playback.js';
@@ -15,6 +17,30 @@ const view = {
   ]}],
   walls:plan.walls.map(([a,b],i) => ({a,b,rooms:[0],inward:[[0,1],[-1,0],[0,-1],[1,0]][i]})),
 };
+
+test('gallery contains five standalone templates, the furnished home and three benchmark cases', () => {
+  assert.equal(new Set(examples.map(item => item.id)).size,9);
+  for (const {id,name,mode} of examples) {
+    const layers = suggestedView(mode);
+    assert.ok(['none','detour','gradient','heat'].includes(layers.map));
+    assert.equal(layers.routes,mode==='routes');
+    assert.equal(layers.mesh,mode==='mesh');
+    if (typeof id==='number' || id==='house') continue;
+    const path = new URL(`../examples/${id}.json`,import.meta.url);
+    const template = JSON.parse(readFileSync(path,'utf8'));
+    assert.equal(template.name,name);
+    assert.ok(template.doors.length>0);
+  }
+});
+
+test('thumbnail shows the entire plan without editing labels or dimensions', () => {
+  const options = {zoom:1,pan:[0,0],thumbnail:true};
+  const {fit,w,h} = projection(view,480,248,options);
+  assert.ok(fit*w < 480 && fit*h < 248 && fit*h > 150);
+  const thumbnail = drawing(view,480,248,options);
+  assert.doesNotMatch(thumbnail,/>Entry<|NaN|undefined|m²/);
+  assert.match(thumbnail,/data-door="entry"/);
+});
 
 test('wall tool clips dividers to the room and snaps in tenths of a meter', () => {
   assert.deepEqual(partition(view,[4.12,2],true), [[4.1,0],[4.1,6]]);

@@ -5,6 +5,7 @@ import {request, results, csv} from './search.js';
 import {Playback} from './playback.js';
 import {setupTuning} from './tuning.js';
 import {MapLayers} from './maps.js';
+import {showExamples} from './examples.js';
 
 renderIcons();
 
@@ -144,15 +145,29 @@ function render() {
   draw();
 }
 
-function remember(view, reset=false) {
+function setLayers(layers) {
+  if (!layers) return;
+  const {map,...checks} = layers;
+  maps.mode = map;
+  for (const [id,checked] of Object.entries(checks)) $(id).checked = checked;
+}
+
+// Only the gallery changes visualization layers as part of a plan change.
+// Ordinary edits should never revert the user's display preferences on undo.
+function historyEntry(withLayers) {
+  return {view:current, layers:withLayers && {map:maps.mode,...displayOptions()}};
+}
+
+function remember(view, reset=false, layers) {
   if (current) {
-    undo.push(current);
+    undo.push(historyEntry(layers));
     if (undo.length > 50) undo.shift();
   }
   redo.length = 0;
   comparison = null;
   comparing = false;
   current = view;
+  setLayers(layers);
   selection = null;
   if (reset) { setTool('select',false); resetCamera(); }
   save();
@@ -161,8 +176,10 @@ function remember(view, reset=false) {
 
 function restore(from,to) {
   if (busy || comparing || !from.length) return;
-  to.push(current);
-  current = from.pop();
+  const {view,layers} = from.pop();
+  to.push(historyEntry(layers));
+  current = view;
+  setLayers(layers);
   comparison = null;
   setTool('select',false);
   resetCamera(); save(); render(); refreshSamples();
@@ -170,12 +187,12 @@ function restore(from,to) {
 $('undo').onclick = () => restore(undo, redo);
 $('redo').onclick = () => restore(redo, undo);
 
-async function load(path, data, reset=false) {
+async function load(path, data, reset=false, layers) {
   if (busy) return false;
   busy = true;
   try {
     const view = await request(path,{...data, settings:form.checkValidity() ? settings() : {}});
-    remember(view,reset);
+    remember(view,reset,layers);
     return true;
   } catch (e) { failure(e); return false; }
   finally { busy = false; }
@@ -470,7 +487,16 @@ function download(type) {
   setTimeout(() => URL.revokeObjectURL(link.href),10000);
 }
 
-$('help').onclick = () => dialog('Using FlowPortals', `<h3>Start a plan</h3><p>Use New plan for a rectangle, import a file, or choose an example from the plan name menu. The last plan is saved in this browser. Export JSON to keep a copy.</p>
+async function openExample(plan,layers,play) {
+  modal.close();
+  if (play && !form.reportValidity()) return;
+  if (!await load('prepare',{plan},true,layers)) return;
+  document.querySelector('aside').scrollTop = 0;
+  $('workspace').scrollIntoView({block:'nearest'});
+  if (play) form.requestSubmit();
+}
+
+$('help').onclick = () => dialog('Using FlowPortals', `<h3>Start a plan</h3><p>Select Examples beside New plan for editable layouts and animated demos, or import a file. The last plan is saved in this browser. Export JSON to keep a copy.</p>
   <h3>Edit the layout</h3><p>Use Wall to divide a room. Press R to rotate the divider. Changing walls removes the example furniture. Use Door to connect rooms, or Entrance to choose a starting point on the perimeter.</p>
   <p>With Select, click a room to rename it. Drag a door to move it or click it to change its width. Drag empty space to pan and use the wheel to zoom.</p>
   <h3>Maps</h3><p>Use Maps at the bottom right of the plan. Heat shows relative traffic from sampled walks. Entrance gradient estimates walking distance to the entrance, and Detour shows the extra distance due to walls. Hover to inspect a location. Both sides of Compare use the same scale.</p>
@@ -491,6 +517,7 @@ function closeMenus(except) {
 }
 const actions = {
   close:() => modal.close(), new:() => newPlan(), rename:() => newPlan(true),
+  gallery:() => showExamples(dialog,openExample),
   browse:() => { modal.close(); $('file').click(); },
   run:() => { modal.close(); form.requestSubmit(); },
   replay:() => startPlayback(comparison),
