@@ -69,9 +69,9 @@ def test_three_cuts_reverse_order_and_restore():
     sides = {edge for d in doors for edge in (d.opening, d.opening.twin)}
     trip = [(Point([0.25, 0.3]), Point([0.75, 0.3]))]
     assert layout.find_paths(trip, blocked=sides) == [None]
-    # The unmasked centroid route may prefer a side door. Scoring must
-    # compare all openings and take the straight path through the middle.
-    assert layout.find_paths(trip)[0] is not None
+    # Scoring and visualization must both take the straight route here.
+    assert layout.find_paths(trip) == [list(trip[0])]
+    assert layout.find_path(*trip[0]) == list(trip[0])
     _, paths = evaluate_flow(layout, trip[0], system=system)
     assert paths == [list(trip[0])]
     for door in doors:
@@ -134,7 +134,8 @@ def test_shortest_walk_and_nearest_access_are_order_independent():
     assert view["metrics"]["access"] == pytest.approx(dist([3.5, 6], [5, 4.8]))
     layout = first.floor.layout
     _, paths = evaluate_flow(layout, first.samples, system=first.system)
-    legacy = layout.find_paths(pairwise(first.samples))
+    assert layout.find_paths(pairwise(first.samples)) == paths
+    legacy = layout.find_paths(pairwise(first.samples), centroid_baseline=True)
     assert any(
         traffic_loss_func(a) > traffic_loss_func(b) + 1e-6
         for a, b in zip(legacy, paths)

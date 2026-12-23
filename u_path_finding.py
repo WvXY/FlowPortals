@@ -19,7 +19,7 @@ class _Branch:
     down: object = None
 
 
-def corridor_finder(faces, *, portal=None, blocked=()):
+def corridor_finder(faces, *, portal=None, blocked=(), tree_only=False):
     """Route faces, optionally returning oriented portal data instead of faces.
 
     On trees, store both crossing directions once, not once per trip. Keep
@@ -47,6 +47,8 @@ def corridor_finder(faces, *, portal=None, blocked=()):
 
         return route
 
+    if tree_only:
+        return None  # More than one corridor may connect the same faces.
     centers = {face: tuple(face.center) for face in faces}
 
     def distance(a, b):

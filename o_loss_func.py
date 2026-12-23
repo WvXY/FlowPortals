@@ -1,6 +1,5 @@
-from collections import defaultdict
-from itertools import pairwise, product
-from math import hypot, inf, prod
+from itertools import pairwise
+from math import hypot, inf
 
 import numpy as np
 
@@ -28,51 +27,16 @@ def flow_loss(layout, samples, *, system):
     return evaluate_flow(layout, samples, system=system)[0]
 
 
-def _door_masks(groups):
-    """Try one opening per repeated pair, including consecutive crossings."""
-    choices = []
-    for doors in groups.values():
-        if len(doors) < 2:
-            continue
-        sides = {e for d in doors for e in (d.opening, d.opening.twin)}
-        choices.append([sides - {d.opening, d.opening.twin} for d in doors])
-    if not choices:
-        return
-    # One-at-a-time masks can miss a good route through two successive
-    # walls. Try joint masks when small; bound growth on larger plans.
-    if prod(map(len, choices)) <= 16:
-        for combination in product(*choices):
-            yield set().union(*combination)
-    else:
-        for masks in choices:
-            yield from masks
-
-
-def _parallel_paths(layout, trips, groups):
-    """Compare actual funnel lengths, retaining the unrestricted route too."""
-    paths = layout.find_paths(trips)
-    for blocked in _door_masks(groups):
-        for i, path in enumerate(layout.find_paths(trips, blocked=blocked)):
-            if path and (
-                not paths[i]
-                or traffic_loss_func(path) < traffic_loss_func(paths[i])
-            ):
-                paths[i] = path
-    return paths
-
-
 def evaluate_flow(layout, samples, *, system):
     """Return the score and the same traffic paths used to compute it."""
     if len(samples) < 2:
         raise ValueError("Expected at least two sample points")
     entrance = None
-    groups = defaultdict(list)
     destinations = []
     for door in system.ecs.doors.values():
         pos = system.ratio_to_xy(door, door.ratio)
         if door.need_optimization:
             pair = frozenset(door.rooms)
-            groups[pair].append(door)
             destinations.append((pair, Point(pos)))
         else:
             # Keep the legacy entrance offset when it stays on the correct
@@ -86,7 +50,7 @@ def evaluate_flow(layout, samples, *, system):
     trips = list(pairwise(samples))
     traffic_count = len(trips)
     trips.extend((entrance, end) for _, end in destinations)
-    paths = _parallel_paths(layout, trips, groups)
+    paths = layout.find_paths(trips)
     # A disconnected plan must not win by dropping trips or walking through
     # walls. Keep the original normalization for every feasible placement.
     if any(path is None for path in paths):

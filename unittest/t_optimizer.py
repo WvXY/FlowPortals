@@ -13,9 +13,9 @@ from s_ecs import ECS
 
 @pytest.mark.parametrize(
     "case,initial_score",
-    [(0, 2.06689104), (1, 1.64506087), (2, 1.85315747)],
+    [(0, 2.05113266), (1, 1.64506087), (2, 1.85315747)],
 )
-def test_seeded_experiments_match_the_original_objective(case, initial_score):
+def test_seeded_experiments_match_funnel_distances(case, initial_score):
     optimizer, config = create_optimizer(case)
     optimizer.init()
     assert optimizer.prev_score == pytest.approx(initial_score)
@@ -115,7 +115,7 @@ def test_decaying_proposals_restart(monkeypatch):
 def test_search_improves_training_and_held_out_scores():
     _, _, fixed, held_fixed = benchmark(0, sigma=0.001, sigma_decay=1)
     _, _, tuned, held_tuned = benchmark(0)
-    assert fixed == pytest.approx(1.98593021)
+    assert fixed == pytest.approx(1.97017183)
     assert tuned < fixed
     assert held_tuned < held_fixed
 

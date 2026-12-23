@@ -40,7 +40,7 @@ With seed 0 and 200 iterations, the held-out losses were:
 
 | Layout | MCMC | Gradient descent | Adam |
 | --- | ---: | ---: | ---: |
-| `fp_w_walls_2` | 1.867953 | 1.991753 | 1.991753 |
+| `fp_w_walls_2` | 1.838114 | 1.963884 | 1.963884 |
 | `final_1` | 1.667797 | 1.665925 | 1.665925 |
 | `final_2` | 1.684372 | 1.814070 | 1.814070 |
 
@@ -58,7 +58,7 @@ by `0.99` after each step. Lower loss is better.
 
 | Layout | Fixed best | New best | Fixed held-out | New held-out | Held-out reduction |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `fp_w_walls_2` | 1.985930 | 1.730326 | 2.140455 | 1.867953 | 12.7% |
+| `fp_w_walls_2` | 1.970172 | 1.711708 | 2.116851 | 1.838114 | 13.2% |
 | `final_1` | 1.626876 | 1.584854 | 1.717371 | 1.667797 | 2.9% |
 | `final_2` | 1.793820 | 1.708812 | 1.791833 | 1.684372 | 6.0% |
 
@@ -69,7 +69,12 @@ These measurements are specific to the included plans, not a guarantee of a
 global optimum. For a new plan, repeat across training seeds before choosing a
 schedule.
 
-## Runtime
+## Historical runtime
+
+These timings predate the branching funnel search. The nested rooms in
+`fp_w_walls_2` allow walking around either side; the quality tables above use
+the shorter funnel instead of choosing one side by triangle-center distance.
+The other two benchmark plans each have a unique corridor per trip.
 
 The reference is commit `f011e13`, before the batching and search changes. The
 reference uses the same timing boundaries as the command above, with its own
@@ -120,9 +125,10 @@ for case in range(3):
    areas in chunks rather than scanning triangles in Python for each trip.
 2. A connected mesh without cycles has one possible face corridor between each
    pair. The router builds a parent map once, then walks to the common ancestor.
-   Cyclic or disconnected meshes still use A*, with precomputed face centers.
-3. Trips between the same two faces reuse the corridor, but the funnel still
-   uses each trip's actual endpoints. Every score evaluation rebuilds this data
+   For cyclic meshes, the funnel branches through alternative open portals
+   rather than following the cheapest sequence of triangle centers.
+3. Trips between the same two faces reuse a corridor only when it is unique.
+   The funnel always uses each trip's actual endpoints. Every score evaluation rebuilds this data
    so that movement, edge switches and rejections cannot leave stale paths.
 4. Rendering uses collections for the triangles, walls and vertices and skips
    duplicate wall twins. Drawing time is not included in the optimizer timings.

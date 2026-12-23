@@ -6,6 +6,8 @@ import {blank, maple} from '../studio/house.js';
 import {readSearch} from '../studio/search.js';
 import {createTriangulator} from '../web/cdt.ts';
 import {study} from '../web/engine.ts';
+import {buildFloor} from '../web/floor.ts';
+import {evaluate} from '../web/routing.ts';
 
 const cdt = new WebAssembly.Module(readFileSync(new URL('../web/public/cdt.wasm', import.meta.url)));
 const triangulate = createTriangulator(cdt);
@@ -37,6 +39,23 @@ test('the full gallery loads and optimizes locally, preserving the original floo
     assert.equal(result.traffic.length, settings.samples - 1);
     assert.deepEqual(before.traffic.map(path => path[0]), result.traffic.map(path => path[0]));
   }
+});
+
+test('walk scores follow the shorter funnel, even for trips in the same triangle pair', () => {
+  const [view] = run('example',{index:0});
+  const floor = buildFloor(view.plan,false,triangulate);
+  // The nested room is [0.35, 0.65]². Walk straight, then around each side.
+  const samples = [[.05,.3],[.95,.3],[.95,.4],[.05,.4],[.05,.6],[.95,.6]];
+  const {paths,traffic,score} = evaluate(floor,floor.doors,samples);
+  const coords = path => path.map(p => p.map(n => +n.toFixed(8)));
+  assert.deepEqual(coords(paths[0]), samples.slice(0,2));
+  assert.deepEqual(coords(paths[2]), [samples[2],[.65,.35],[.35,.35],samples[3]]);
+  assert.deepEqual(coords(paths[4]), [samples[4],[.35,.65],[.65,.65],samples[5]]);
+  const walk = .9 + .1 + .2 + 2 * (.3 + 2 * Math.hypot(.3,.05));
+  assert.ok(Math.abs(traffic - walk) < 1e-10);
+  // Entry access bends at the upper left corner before reaching the door.
+  const access = Math.hypot(.35,.16) + .15;
+  assert.ok(Math.abs(score - (walk/3 + 2*access)) < 1e-10);
 });
 
 test('wall edits split intersections, merge overlaps, reconnect and route cycles', () => {

@@ -11,8 +11,9 @@ The entrance stays fixed. **Lower scores are better.**
 [Compare fixed and shrinking steps](docs/placement-comparison.png)
 
 Starting with wider moves lets doors reach other wall segments before the search
-narrows. Across the three bundled cases, median optimizer runtime was **4.5–13.3×
-faster** than `f011e13`, and loss on independently sampled trips fell **2.9–12.7%**.
+narrows. Across the three bundled cases, this reduced held-out loss by
+**2.9–13.2%** compared with fixed small steps. Walking distances use the
+funnel algorithm through open portals, not paths through triangle centers.
 See [how optimization works](docs/optimization.md) and the
 [benchmark results and reproduction instructions](docs/benchmarks.md).
 

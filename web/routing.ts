@@ -129,81 +129,98 @@ function tree(faces: Face[]): Corridor | null {
   };
 }
 
-function aStar(faces: Face[]): Corridor {
-  const centers = faces.map(([a, b, c]): Point => [
-    (a.origin[0] + b.origin[0] + c.origin[0]) / 3,
-    (a.origin[1] + b.origin[1] + c.origin[1]) / 3,
-  ]);
-  const cost = new Float64Array(faces.length), priority = new Float64Array(faces.length);
-  const parent: Side[] = [];
-  return (start, end) => {
-    cost.fill(Infinity);
-    cost[start] = priority[start] = 0;
-    const frontier = new Set([start]);
-    while (frontier.size) {
-      // Each triangle has at most three neighbors. Scan the small frontier
-      // with live priorities, breaking ties by face ID like Python's heap.
-      let current = -1;
-      for (const f of frontier) {
-        if (current < 0 || priority[f] < priority[current] ||
-            (priority[f] === priority[current] && f < current)) current = f;
-      }
-      if (current === end) {
-        const path: Side[] = [];
-        while (current !== start) {
-          path.push(parent[current]);
-          current = parent[current].face;
-        }
-        return path.reverse();
-      }
-      frontier.delete(current);
-      for (const side of faces[current]) {
-        if (!side.twin) continue;
-        const next = side.twin.face;
-        const candidate = cost[current] + distance(centers[current], centers[next]);
-        if (!(candidate < cost[next])) continue;
-        cost[next] = candidate;
-        priority[next] = candidate + distance(centers[next], centers[end]);
-        parent[next] = side;
-        frontier.add(next);
-      }
+// Tighten one funnel until a leg crosses the other. Both unique corridors
+// and searches around obstacles use the same forced-corner test.
+function firstBend(portals: Side[], apex: Point, end?: Point, from = 0): [Point, number] | null {
+  let left = apex, right = apex, li = from, ri = from;
+  for (let i = from; i < portals.length + (end ? 1 : 0); i++) {
+    const side = portals[i];
+    const l = side ? side.origin : end!, r = side ? side.twin!.origin : end!;
+    if (turn(apex, right, r) <= 0) {
+      if (apex !== right && turn(apex, left, r) <= 0) return [left, li];
+      right = r;
+      ri = i;
     }
-    return null;
-  };
+    if (turn(apex, left, l) >= 0) {
+      if (apex !== left && turn(apex, right, l) >= 0) return [right, ri];
+      left = l;
+      li = i;
+    }
+  }
+  return null;
+}
+
+// Equal length paths can touch different jambs on a straight wall. Omit
+// redundant collinear points, but never remove a reversal or a real turn.
+function waypoints(path: Point[]): Point[] {
+  const points: Point[] = [];
+  for (const c of path) {
+    while (points.length >= 2) {
+      const a = points.at(-2)!, b = points.at(-1)!;
+      const dot = (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]);
+      if (turn(a, b, c) !== 0 || dot < 0) break;
+      points.pop();
+    }
+    points.push(c);
+  }
+  return points;
 }
 
 function funnel(portals: Side[], start: Point, end: Point): Point[] {
   const path = [start];
-  let apex = start, left = start, right = start, li = 0, ri = 0;
-  // Finish with a zero-width portal at the destination. On crossing a side,
-  // commit the opposite corner and resume just after its portal.
-  for (let i = 0; i <= portals.length; i++) {
-    const portal = portals[i];
-    const l = portal ? portal.origin : end, r = portal ? portal.twin!.origin : end;
-    if (turn(apex, right, r) <= 0) {
-      if (apex === right || turn(apex, left, r) > 0) {
-        right = r;
-        ri = i;
-      } else {
-        if (path.at(-1) !== left) path.push(left);
-        apex = right = left;
-        i = ri = li;
+  let i = 0;
+  while (true) {
+    const bend = firstBend(portals, path.at(-1)!, end, i);
+    if (!bend) break;
+    if (path.at(-1) !== bend[0]) path.push(bend[0]);
+    i = bend[1] + 1;
+  }
+  if (path.at(-1) !== end) path.push(end);
+  return waypoints(path);
+}
+
+// With multiple corridors, a single parent per triangle loses valid routes.
+// Search from actual funnel corners, with straight-line distance as a lower
+// bound. Track the face at a corner so walls meeting there cannot be crossed.
+function shortestFunnel(faces: Face[], source: number, target: number, start: Point, end: Point): Point[] | null {
+  const frontier: {face: number; apex: Point; cost: number; bound: number; path: Point[]}[] = [];
+  const costs = new Map<Point, Map<number, number>>();
+  function enqueue(face: number, apex: Point, cost: number, path: Point[]) {
+    let sectors = costs.get(apex);
+    if (!sectors) costs.set(apex, sectors = new Map());
+    if (cost >= (sectors.get(face) ?? Infinity)) return;
+    sectors.set(face, cost);
+    frontier.push({face, apex, cost, bound: cost + distance(apex, end), path});
+  }
+  enqueue(source, start, 0, [start]);
+  while (frontier.length) {
+    let first = 0;
+    for (let i = 1; i < frontier.length; i++) if (frontier[i].bound < frontier[first].bound) first = i;
+    const [{face: home, apex, cost, path}] = frontier.splice(first, 1);
+    if (cost > costs.get(apex)!.get(home)!) continue;
+    const stack = [{face: home, portals: [] as Side[]}];
+    while (stack.length) {
+      const {face, portals} = stack.pop()!;
+      const bend = firstBend(portals, apex, face === target ? end : undefined);
+      if (face === target && (!bend || bend[1] === portals.length)) return waypoints([...path, end]);
+      if (bend) {
+        const [corner, i] = bend;
+        enqueue(portals[i].twin!.face, corner, cost + distance(apex, corner), [...path, corner]);
         continue;
       }
-    }
-    if (turn(apex, left, l) >= 0) {
-      if (apex === left || turn(apex, right, l) < 0) {
-        left = l;
-        li = i;
-      } else {
-        if (path.at(-1) !== right) path.push(right);
-        apex = left = right;
-        i = li = ri;
+      for (const side of faces[face]) {
+        if (!side.twin) continue;
+        const next = side.twin.face;
+        if (next === home || portals.some(p => p.twin!.face === next)) continue;
+        if (!portals.length && (apex === side.origin || apex === side.twin.origin)) {
+          enqueue(next, apex, cost, path);
+        } else {
+          stack.push({face: next, portals: [...portals, side]});
+        }
       }
     }
   }
-  if (path.at(-1) !== end) path.push(end);
-  return path;
+  return null;
 }
 
 function length(path: Point[]): number {
@@ -234,11 +251,12 @@ export function evaluate(floor: Floor, doors: Opening[], samples: Point[]): {
   if (!entry) return unreachable;
   const offset: Point = [entry.center[0], entry.center[1] - 0.01];
   const entrance = inside(sides[floor.entrance.edge.id].face, offset) ? offset : entry.center;
-  const corridor = tree(faces) ?? aStar(faces);
+  const corridor = tree(faces);
   const cache = new Map<number, Side[]>();
   function route(start: Point, end: Point, a: number, b: number) {
     if (a < 0 || b < 0) return null;
     if (a === b) return start === end ? [start] : [start, end];
+    if (!corridor) return shortestFunnel(faces, a, b, start, end);
     const key = a * faces.length + b;
     let portals = cache.get(key);
     if (!portals) {

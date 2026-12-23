@@ -1,3 +1,7 @@
+from heapq import heappop, heappush
+from itertools import count
+from math import hypot, inf
+
 import numpy as np
 
 from g_mesh import Mesh
@@ -15,17 +19,19 @@ class NavMesh(Mesh):
         return a_star(f_start, f_end, dist_func)[0]
 
     def find_path(self, start: Point, end: Point, dist_func=None):
-        """Find and simplify a route; unreachable endpoints return None."""
+        """Shortest walking path, or funnel a custom face-cost corridor."""
+        if dist_func is None:
+            return self.find_paths([(start, end)])[0]
         return self.simplify(
             self.find_tripath(start, end, dist_func), start, end
         )
 
-    def find_paths(self, pairs, *, blocked=()):
+    def find_paths(self, pairs, *, blocked=(), centroid_baseline=False):
         """Route multiple pairs against the current mesh, in input order.
 
-        Face locations, centroids and corridors are local to this call. A door
-        can change both vertex positions and connectivity between evaluations.
-        `blocked` masks both half-edges of alternative doors without mesh edits.
+        Only unique corridors can be cached by face pair. In a loop the
+        shortest route also depends on the endpoints inside the faces.
+        `centroid_baseline` is for the historical shared-wall comparison only.
         """
         pairs = list(pairs)
         if not pairs:
@@ -39,7 +45,25 @@ class NavMesh(Mesh):
         def portal(edge):
             return corners[edge.ori], corners[edge.to]
 
-        route = corridor_finder(self.faces, portal=portal, blocked=blocked)
+        route = corridor_finder(
+            self.faces,
+            portal=portal,
+            blocked=blocked,
+            tree_only=not centroid_baseline,
+        )
+        if route is None:
+            graph = {
+                f: [
+                    (*portal(e), e.twin.face)
+                    for e in f.edges
+                    if e.twin and not e.is_blocked and e not in blocked
+                ]
+                for f in self.faces
+            }
+            return [
+                _shortest_funnel(graph, locations[a], locations[b], a, b)
+                for a, b in pairs
+            ]
         corridors = {}
         paths = []
         for start, end in pairs:
@@ -135,51 +159,111 @@ class NavMesh(Mesh):
         start, end = _corner(start), _corner(end)
         portals = portals + [(end, end)]
         path = [start]
-        apex = left = right = start
-        apex_index = left_index = right_index = 0
-
         i = 0
-        while i < len(portals):
-            left_pt, right_pt = portals[i]
-
-            # right funnel side
-            if _turn(apex, right, right_pt) <= 0:
-                if apex == right or _turn(apex, left, right_pt) > 0:
-                    right = right_pt
-                    right_index = i
-                else:
-                    if path[-1] != left:
-                        path.append(left)
-
-                    apex = left
-                    apex_index = left_index
-                    left = right = apex
-                    left_index = right_index = apex_index
-                    i = apex_index + 1
-                    continue
-
-            # left funnel side
-            if _turn(apex, left, left_pt) >= 0:
-                if apex == left or _turn(apex, right, left_pt) < 0:
-                    left = left_pt
-                    left_index = i
-                else:
-                    if path[-1] != right:
-                        path.append(right)
-
-                    apex = right
-                    apex_index = right_index
-                    left = right = apex
-                    left_index = right_index = apex_index
-                    i = apex_index + 1
-                    continue
-
-            i += 1
-
+        while bend := _first_bend(path[-1], portals, i):
+            corner, index = bend
+            if path[-1] != corner:
+                path.append(corner)
+            i = index + 1
         if path[-1] != end:
             path.append(end)
 
-        return [corner[2] for corner in path]
+        return _waypoints(path)
+
+
+def _waypoints(path):
+    # Equal-length funnels may touch different jambs along one straight wall.
+    # Keep endpoints and turns, not intermediate collinear mesh vertices.
+    points = []
+    for c in path:
+        while len(points) >= 2:
+            a, b = points[-2:]
+            if (
+                _turn(a, b, c) != 0
+                or (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])
+                < 0
+            ):
+                break
+            points.pop()
+        points.append(c)
+    return [p[2] for p in points]
+
+
+def _first_bend(apex, portals, start=0):
+    """Tighten the funnel until a leg crosses the other, forcing a turn."""
+    left = right = apex
+    li = ri = start
+    for i in range(start, len(portals)):
+        l, r = portals[i][:2]
+        if _turn(apex, right, r) <= 0:
+            if apex != right and _turn(apex, left, r) <= 0:
+                return left, li
+            right, ri = r, i
+        if _turn(apex, left, l) >= 0:
+            if apex != left and _turn(apex, right, l) >= 0:
+                return right, ri
+            left, li = l, i
+    return None
+
+
+def _shortest_funnel(graph, source, target, start, end):
+    """Search branching funnels, charging only actual bends, never centroids.
+
+    Until a funnel closes, its apex can see through the corridor. At a
+    forced bend, restart at the limiting vertex in the face just entered.
+    This shares continuations between corridors without jumping across walls
+    that meet at the same vertex. Straight distance to the goal is a lower
+    bound, so the first visible finish from a popped apex is optimal.
+    """
+    if source is None or target is None:
+        return None
+    if source is target:
+        return [start] if start is end else [start, end]
+    goal = _corner(end)
+    frontier, costs, order = [], {}, count()
+
+    def enqueue(face, apex, distance, path):
+        key = face, apex[2]
+        if distance >= costs.get(key, inf):
+            return
+        costs[key] = distance
+        bound = distance + hypot(apex[0] - goal[0], apex[1] - goal[1])
+        heappush(frontier, (bound, next(order), face, apex, distance, path))
+
+    origin = _corner(start)
+    enqueue(source, origin, 0.0, [origin])
+    while frontier:
+        _, _, home, apex, distance, path = heappop(frontier)
+        if distance > costs[home, apex[2]]:
+            continue
+        stack = [(home, [], {home})]
+        while stack:
+            face, portals, visited = stack.pop()
+            if face is target:
+                bend = _first_bend(apex, portals + [(goal, goal)])
+                if not bend or bend[1] == len(portals):
+                    return _waypoints(path + [goal])
+            else:
+                bend = _first_bend(apex, portals)
+            if bend:
+                corner, i = bend
+                length = hypot(corner[0] - apex[0], corner[1] - apex[1])
+                enqueue(
+                    portals[i][2], corner, distance + length, path + [corner]
+                )
+                continue
+            for portal in graph[face]:
+                l, r, neighbor = portal
+                if neighbor in visited:
+                    continue
+                if not portals and apex in (l, r):
+                    # Adjacent sectors at this vertex connect only via open sides.
+                    enqueue(neighbor, apex, distance, path)
+                else:
+                    stack.append(
+                        (neighbor, portals + [portal], visited | {neighbor})
+                    )
+    return None
 
 
 def _corner(vertex):

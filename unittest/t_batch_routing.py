@@ -67,6 +67,30 @@ def test_boundary_points_and_chunked_batches():
     assert mesh.locate_points([]) == []
 
 
+def test_same_face_pair_can_need_opposite_funnels_around_a_room():
+    opt, _ = create_optimizer(0)
+    mesh = opt.layout
+    # The inner room spans [0.35, 0.65] on both axes. All three trips
+    # start and end in the same two triangles, but take different routes.
+    pairs = [(Point([0.05, y]), Point([0.95, y])) for y in (0.3, 0.4, 0.6)]
+    assert len({tuple(mesh.locate_points(pair)) for pair in pairs}) == 1
+    paths = mesh.find_paths(pairs)
+    for (a, b), path, bends in zip(
+        pairs,
+        paths,
+        ([], [[0.35, 0.35], [0.65, 0.35]], [[0.35, 0.65], [0.65, 0.65]]),
+        strict=True,
+    ):
+        np.testing.assert_allclose([p.xy for p in path], [a.xy, *bends, b.xy])
+        assert mesh.find_path(a, b) == path
+        assert mesh.find_path(b, a) == path[::-1]
+    assert traffic_loss_func(paths[0]) == pytest.approx(0.9)
+    # Scoring must measure these waypoints, not a cheaper-looking dual path.
+    assert mean_path_loss(mesh, list(pairs[0])) == pytest.approx(0.9)
+    legacy = mesh.find_paths(pairs, centroid_baseline=True)
+    assert traffic_loss_func(legacy[0]) > traffic_loss_func(paths[0])
+
+
 def test_disconnected_components_and_unreachable_pairs():
     mesh = NavMesh()
     mesh.fixed_edges = [(0, 2)]

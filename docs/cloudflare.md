@@ -59,9 +59,9 @@ same-origin worker scripts and WebAssembly compilation without allowing JS eval.
 - `npm run test:parity` needs the [Python setup](../README.md#setup). It checks all
   nine Studio examples against the original server code. Activate the virtual
   environment first or set `PYTHON` to its interpreter. Numerical tolerance is
-  1e-9. For custom cyclic layouts, a point lying exactly on two triangles or
-  equal-length walls can have more than one valid choice. TypeScript breaks ties
-  by creation order; Python set iteration can give a different choice.
+  1e-9. Both engines resolve points on shared edges in face creation order
+  and search branching funnels when multiple corridors connect two points.
+  Symmetric layouts can have multiple equally short walks.
 - The five JSON gallery templates are imported directly. To refresh the three
   [OBJ-derived plans](../web/benchmark-plans.json) after changing the benchmark
   inputs, run this from the root with the Python environment active:

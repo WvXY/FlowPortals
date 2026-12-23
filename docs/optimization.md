@@ -155,10 +155,18 @@ for a reproducible independent run. `losses` records accepted proposals only.
 
 Use `layout.find_path(a, b)` for one route or `layout.find_paths(pairs)` for a
 batch. Both return point paths or `None` for an unreachable pair; batch results
-follow the input order. Each batch locates distinct endpoints in chunks and
-reuses face corridors only until the batch ends. Tree-shaped face graphs have a
-unique corridor. Meshes with cycles or disconnected components use A* with
-centroid distances. The funnel algorithm shortens each corridor into a path.
+follow the input order. Both engines measure the **funnel polyline** from the
+actual start to the actual destination, including for entrance access. A
+triangle edge is a portal to cross anywhere along its open span, not a waypoint.
+Only the endpoints and necessary bends contribute to the score.
+
+On a tree there is only one corridor between two faces, so trips in a batch
+can reuse it. Around obstacles, a pair of faces can have several corridors.
+The router branches the funnel through open edges and prioritizes each forced
+corner by distance walked plus straight-line distance left. It keeps the
+arrival face at each corner to avoid jumping through a wall. Two trips between
+the same faces can therefore pass on opposite sides of an obstacle. The
+face-only `find_tripath()` diagnostic is not used to score placements.
 
 - If a point lies exactly on a shared edge, the first-created containing face
   wins the tie. Use points slightly inside a room when a specific side matters.

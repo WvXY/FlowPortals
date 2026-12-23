@@ -128,14 +128,12 @@ same segment; the lower-level `DoorSystem` accepts `min_gap` in normalized
 units. Without repeated pairs, MCMC can also change wall segments. Gradient
 methods stay on their initial segments regardless of the number of openings.
 
-A second opening creates a cycle. The normal `layout.find_paths` picks a
-corridor using triangle centers before shortening it with the funnel algorithm.
-For parallel doors, `evaluate_flow` also routes trips with all but one opening
-of each repeated pair masked, without changing the mesh. It keeps the shortest
-actual walk among those alternatives and the original route. With up to 16
-combinations, it tries all joint choices across consecutive walls. Beyond
-that it tries one pair at a time to avoid exponential work. This remains a
-heuristic on more complex cyclic layouts.
+A second opening creates a cycle. The [branching funnel search](optimization.md#routing-and-limitations)
+compares paths using the actual trip endpoints and door jambs. It handles
+successive walls without enumerating door masks or imposing a 16-combination
+threshold. The optimizer, route previews and Python plotting code all use
+`layout.find_paths()` for walking paths. Only the historical `centroid_misses`
+comparison requests the old corridor choice with `centroid_baseline=True`.
 
 For two convex rooms the independent check is geometric. Same-room trips are
 straight. For a cross-room trip, intersect its straight line with the wall,

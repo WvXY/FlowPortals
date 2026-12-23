@@ -96,7 +96,7 @@ def run_case(
     lengths = np.array(list(map(traffic_loss_func, paths))) * study.floor.scale
     np.testing.assert_allclose(lengths, expected, rtol=0, atol=1e-7)
     access = score * study.floor.scale / 2 - lengths.sum() / len(held_out)
-    legacy = layout.find_paths(pairwise(held_out))
+    legacy = layout.find_paths(pairwise(held_out), centroid_baseline=True)
     baseline = (
         np.array(list(map(traffic_loss_func, legacy))) * study.floor.scale
     )
