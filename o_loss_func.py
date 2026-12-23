@@ -1,3 +1,4 @@
+from collections import defaultdict
 from itertools import pairwise
 from math import hypot, inf
 
@@ -27,16 +28,42 @@ def flow_loss(layout, samples, *, system):
     return evaluate_flow(layout, samples, system=system)[0]
 
 
+def _parallel_paths(layout, trips, groups):
+    """Compare actual funnel lengths, not triangle-centroid corridor costs.
+
+    For each repeated connection, try each opening with its siblings masked.
+    Keep the unrestricted route too. This is exact for two convex rooms and
+    avoids a Cartesian product of choices on more complicated floor plans.
+    """
+    paths = layout.find_paths(trips)
+    for doors in groups.values():
+        if len(doors) < 2:
+            continue
+        sides = {e for d in doors for e in (d.opening, d.opening.twin)}
+        for door in doors:
+            blocked = sides - {door.opening, door.opening.twin}
+            for i, path in enumerate(layout.find_paths(trips, blocked=blocked)):
+                if path and (
+                    not paths[i]
+                    or traffic_loss_func(path) < traffic_loss_func(paths[i])
+                ):
+                    paths[i] = path
+    return paths
+
+
 def evaluate_flow(layout, samples, *, system):
     """Return the score and the same traffic paths used to compute it."""
     if len(samples) < 2:
         raise ValueError("Expected at least two sample points")
     entrance = None
+    groups = defaultdict(list)
     destinations = []
     for door in system.ecs.doors.values():
         pos = system.ratio_to_xy(door, door.ratio)
         if door.need_optimization:
-            destinations.append(Point(pos))
+            pair = frozenset(door.rooms)
+            groups[pair].append(door)
+            destinations.append((pair, Point(pos)))
         else:
             # Keep the legacy entrance offset when it stays on the correct
             # side of the wall. Other wall orientations may point outside.
@@ -48,18 +75,21 @@ def evaluate_flow(layout, samples, *, system):
 
     trips = list(pairwise(samples))
     traffic_count = len(trips)
-    trips.extend((entrance, end) for end in destinations)
-    paths = layout.find_paths(trips)
+    trips.extend((entrance, end) for _, end in destinations)
+    paths = _parallel_paths(layout, trips, groups)
     # A disconnected plan must not win by dropping trips or walking through
     # walls. Keep the original normalization for every feasible placement.
     if any(path is None for path in paths):
         return inf, []
     traffic_paths = paths[:traffic_count]
     traffic = sum(map(traffic_loss_func, traffic_paths))
-    access = sum(
-        traffic_loss_func(path) / len(destinations)
-        for path in paths[traffic_count:]
-    )
+    # A connection counts once even when it has multiple openings.
+    nearest = {}
+    for (pair, _), path in zip(
+        destinations, paths[traffic_count:], strict=True
+    ):
+        nearest[pair] = min(nearest.get(pair, inf), traffic_loss_func(path))
+    access = sum(distance / len(nearest) for distance in nearest.values())
     return traffic / (len(samples) / 2) + 2 * access, traffic_paths
 
 

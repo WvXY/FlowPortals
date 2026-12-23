@@ -64,6 +64,11 @@ points produce 99 trips. The score is the sum of two terms:
   to each interior door center. The legacy entrance offset is 0.01 down the Y
   axis; if that leaves its triangle the entrance center itself is used.
 
+The [Python parallel-door experiment](shared-wall.md) counts only the nearest
+door per room pair in the entrance term. It fixes wall assignments, preserves
+door order and tests alternative openings using the actual walking distances.
+The original behavior is unchanged for plans without repeated room pairs.
+
 A required route with no path makes the placement infeasible (infinite loss).
 A wall cannot improve the score by making a trip disappear. The separate
 single-door and sweep experiments use a different objective: the mean of

@@ -70,8 +70,9 @@ def test_auto_repair_after_wall_removal():
         "labels": [None, {"at": [1, 2], "name": None}],
     }
     view = prepare(plan, connect=True)
-    assert view["metrics"] and len(view["plan"]["doors"]) == 1
-    assert view["plan"]["doors"][0]["at"] == [3, 1]
+    # Both valid doors survive; only the one that lost its wall is removed.
+    assert view["metrics"]
+    assert [door["at"] for door in view["plan"]["doors"]] == [[3, 1], [3, 3.5]]
     assert all(r["name"] == f"Room {r['id'] + 1}" for r in view["rooms"])
     assert (
         prepare({"walls": BOX, "labels": None})["rooms"][0]["name"] == "Room 1"

@@ -19,13 +19,13 @@ class _Branch:
     down: object = None
 
 
-def corridor_finder(faces, *, portal=None):
+def corridor_finder(faces, *, portal=None, blocked=()):
     """Route faces, optionally returning oriented portal data instead of faces.
 
     On trees, store both crossing directions once, not once per trip. Keep
     all state local to this evaluation: a proposal can change the mesh.
     """
-    tree = _root_tree(faces, portal)
+    tree = _root_tree(faces, portal, blocked)
     if tree is not None:
 
         def route(start, end):
@@ -53,7 +53,7 @@ def corridor_finder(faces, *, portal=None):
         return dist(centers[a], centers[b])
 
     def route(start, end):
-        path = a_star(start, end, distance)[0]
+        path = a_star(start, end, distance, blocked=blocked)[0]
         if path is None or portal is None:
             return path
         return [portal(a.get_shared_edge(b)) for a, b in pairwise(path)]
@@ -61,7 +61,7 @@ def corridor_finder(faces, *, portal=None):
     return route
 
 
-def _root_tree(faces, portal):
+def _root_tree(faces, portal, blocked):
     if not faces:
         return None
     root = _Branch(next(iter(faces)))
@@ -70,7 +70,7 @@ def _root_tree(faces, portal):
     while stack:
         node = stack.pop()
         for edge in node.face.edges:
-            if edge.twin is None or edge.is_blocked:
+            if edge.twin is None or edge.is_blocked or edge in blocked:
                 continue
             neighbor = edge.twin.face
             if edge.twin.is_blocked:
@@ -89,7 +89,7 @@ def _root_tree(faces, portal):
     return nodes if len(nodes) == len(faces) else None
 
 
-def a_star(start: Face | None, end: Face | None, dist_func=None):
+def a_star(start: Face | None, end: Face | None, dist_func=None, *, blocked=()):
     """Find an unblocked face path and its cost, or (None, inf)."""
     if start is None or end is None:
         return None, inf
@@ -111,7 +111,7 @@ def a_star(start: Face | None, end: Face | None, dist_func=None):
             return path[::-1], cost
 
         for edge in current.edges:
-            if edge.is_blocked or edge.twin is None:
+            if edge.is_blocked or edge.twin is None or edge in blocked:
                 continue
             neighbor = edge.twin.face
             candidate = cost + distance(current, neighbor)

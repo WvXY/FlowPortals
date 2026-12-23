@@ -15,6 +15,7 @@ class DoorComponent:
         self.edges = []
         self.faces = []
         self.shared_edges = []
+        self.opening = None  # Walkable half-edge between the two jambs.
 
         # Status / flags
         self.is_active = False

@@ -20,11 +20,12 @@ class NavMesh(Mesh):
             self.find_tripath(start, end, dist_func), start, end
         )
 
-    def find_paths(self, pairs):
+    def find_paths(self, pairs, *, blocked=()):
         """Route multiple pairs against the current mesh, in input order.
 
         Face locations, centroids and corridors are local to this call. A door
         can change both vertex positions and connectivity between evaluations.
+        `blocked` masks both half-edges of alternative doors without mesh edits.
         """
         pairs = list(pairs)
         if not pairs:
@@ -38,7 +39,7 @@ class NavMesh(Mesh):
         def portal(edge):
             return corners[edge.ori], corners[edge.to]
 
-        route = corridor_finder(self.faces, portal=portal)
+        route = corridor_finder(self.faces, portal=portal, blocked=blocked)
         corridors = {}
         paths = []
         for start, end in pairs:

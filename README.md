@@ -165,8 +165,10 @@ the next run, not to a run already playing.
 **Import** or drag in a saved JSON plan or a flat OBJ with `v` vertices and `l`
 wall segments in XZ or XY, including a closed perimeter. OBJ units are meters;
 for the three preset cases only, the longer side is displayed as 14 m. The
-editor detects rooms, proposes connections for OBJ imports and supports one door
-per room pair. Limits: 256 KiB per file, 128 wall segments, 32 rooms and 32 doors.
+editor detects rooms and proposes connections for OBJ imports. The browser-only
+engine supports one door per room pair. The local Python engine also supports
+[experimental parallel doors](docs/shared-wall.md). Limits: 256 KiB per file,
+128 wall segments, 32 rooms and 32 doors.
 
 The editor uses the existing [flow objective and optimizer](docs/optimization.md).
 It draws seeded, area-weighted samples on the uncut mesh, so moving doors doesn't
@@ -244,6 +246,7 @@ scoring rules and the interactive API, see the [optimization guide](docs/optimiz
 | Command | Result |
 | --- | --- |
 | `python e_single_optimize.py` | Optimize one door at constant temperature and plot sample paths. |
+| `python e_shared_wall.py` | Compare one, two and three doors on the same wall using [held-out walks](docs/shared-wall.md). |
 | `python e_ground_truth.py` | Sweep a door along a wall and write `2r1d_loss.svg` and `loss_func_plot.svg`. |
 | `python e_debug_draw.py` | Write a geometry-ID animation to `results/dbg-<case>.gif`. This can replace an existing GIF. |
 

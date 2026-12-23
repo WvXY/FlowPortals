@@ -26,6 +26,7 @@ _EXAMPLES = {
 _MAX_WALLS = 128
 _MAX_ROOMS = 32
 _MAX_DOORS = 32
+_MIN_DOOR_GAP = 0.2  # metres of solid wall between nominal openings
 _SETTINGS = {
     # Default, minimum, maximum
     "iterations": (200, 1, 1000),
@@ -336,19 +337,12 @@ class _Floor:
 def _doors(floor, system, raw, entrance, connect):
     # Components joined by doors (distinct from rooms that merely share a wall).
     group = {r: r.rid for r in floor.layout.rooms}
-    pairs = set()
     doors = []
 
     def add(edge, ratio, width, hinge=1, swing=1):
         left, right = edge.face.room, edge.twin.face.room
-        pair = frozenset((left, right))
-        if pair in pairs:
-            if connect:
-                return  # A removed wall can merge previously distinct pairs.
-            raise ValueError("Use only one door between each pair of rooms.")
         if len(doors) >= _MAX_DOORS:
             raise ValueError(f"Use at most {_MAX_DOORS} doors.")
-        pairs.add(pair)
         before, after = group[right], group[left]
         for room, component in group.items():
             if component == before:
@@ -441,7 +435,9 @@ class _Study:
         floor = self.floor = _Floor(plan.get("walls"))
         rooms = floor.rooms(plan.get("labels", []))
         rng = np.random.RandomState(self.options["seed"])
-        system = self.system = DoorSystem(ECS(), floor.layout, rng=rng)
+        system = self.system = DoorSystem(
+            ECS(), floor.layout, rng=rng, min_gap=_MIN_DOOR_GAP / floor.scale
+        )
         doors, entrance, message = _doors(
             floor, system, plan.get("doors", []), plan.get("entrance"), connect
         )
@@ -469,6 +465,8 @@ class _Study:
                 0, trips - 1, min(10, trips), dtype=int
             ).tolist()
             system.activate_all()
+        else:
+            system.prepare_walls()
 
     def positions(self):
         return [
