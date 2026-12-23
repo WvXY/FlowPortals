@@ -54,13 +54,16 @@ export function buildMesh(view,density='medium') {
   const faces = triangles.map(t => sorted(...t.map(id))).sort(compare);
   const locked = new Map();
   const openings = new Map(view.walls.map(w => [w,[]]));
+  const mounts=[];
   for (const door of view.plan.doors) {
     const hit = nearest(view.walls,door.at,w => w.rooms.length===2 && w.rooms[0]!==w.rooms[1],door.width);
     if (!hit || hit.gap>.03) throw new Error('An opening is off its shared wall.');
     // Snapping a saved 8-decimal coordinate back onto a sloped wall may
     // change it by 1e-8 m. Stable cuts keep refinement and saved IDs intact.
     const {wall} = hit, along = +distance(wall.a,hit.at).toFixed(6);
-    openings.get(wall).push({along,width:door.width});
+    const mount={wall,along,width:door.width,index:mounts.length};
+    mounts.push(mount);
+    openings.get(wall).push(mount);
   }
   // Always split both sides at the same vertex. Splitting only the triangle
   // being refined would leave a crack in the dual graph.
@@ -77,18 +80,22 @@ export function buildMesh(view,density='medium') {
   for (const [wall,doors] of openings) {
     let a = id(wall.a), end = -Infinity;
     const b = id(wall.b), length = distance(wall.a,wall.b);
-    for (const {along,width} of doors.sort((a,b) => a.along-b.along)) {
+    doors.sort((a,b) => a.along-b.along);
+    for (const [i,mount] of doors.entries()) {
+      const {along,width}=mount;
+      mount.previous=doors[i-1]?.index;
+      mount.next=doors[i+1]?.index;
       if (along-width/2 < end+.2-1.1e-6) throw new Error('Leave 0.20 m between openings on a wall.');
       end = along+width/2;
       // Match the optimizer's 95% walkable span, even on a reversed edge.
       for (const sign of [-1,1]) {
         const p = mix(wall.a,wall.b,(along+sign*.475*width)/length);
         const m = split(a,b,p);
-        locked.set(key(a,m),sign<0 ? 'wall' : 'door');
+        locked.set(key(a,m),{wall,kind:sign<0 ? 'wall' : 'door'});
         a = m;
       }
     }
-    locked.set(key(a,b),'wall');
+    locked.set(key(a,b),{wall,kind:'wall'});
   }
   // Bisect the longest eligible edge. Reconnect only inside the original
   // free space. Doorways remain single playable, permanently open portals.
@@ -98,15 +105,17 @@ export function buildMesh(view,density='medium') {
   while (faces.length < target) {
     let longest = 0, side;
     for (const [k,e] of adjacency(faces)) {
-      if (locked.get(k)==='door') continue;
+      if (locked.get(k)?.kind==='door') continue;
       const length = distance(points[e.a],points[e.b]);
       if (length>longest+1e-9) { longest=length; side=e; }
     }
     if (!side) break;
     const {a,b} = side;
     const m = split(a,b,mix(points[a],points[b],.5));
-    if (locked.delete(key(a,b))) {
-      locked.set(key(a,m),'wall'); locked.set(key(m,b),'wall');
+    const constraint=locked.get(key(a,b));
+    if (constraint) {
+      locked.delete(key(a,b));
+      locked.set(key(a,m),constraint); locked.set(key(m,b),constraint);
     }
     if (++steps%8===0) improve(points,faces,locked);
   }
@@ -120,12 +129,13 @@ export function buildMesh(view,density='medium') {
   });
   const edges = [];
   for (const [k,{a,b,ids}] of adjacency(faces)) {
-    const kind = ids.length===1 ? 'wall' : locked.get(k) ?? 'free';
-    const edge = {id:edges.length,a:points[a],b:points[b],mid:mix(points[a],points[b],.5),ids,kind};
+    const constraint=locked.get(k);
+    const kind = ids.length===1 ? 'wall' : constraint?.kind ?? 'free';
+    const edge = {id:edges.length,a:points[a],b:points[b],mid:mix(points[a],points[b],.5),ids,kind,wall:constraint?.wall};
     edges.push(edge);
     for (const face of ids) cells[face].edges.push(edge);
   }
-  const mesh = {cells,edges,density,start:0};
+  const mesh = {cells,edges,density,start:0,mounts};
   if (view.plan.entrance) {
     const entry = cellAt(mesh,view.plan.entrance);
     if (entry>=0) mesh.start=entry;
@@ -256,10 +266,14 @@ export function optimizeMaze(maze, attempts=512) {
   return best;
 }
 
+export function connected(maze) {
+  return search(maze,maze.start).queue.length===maze.mesh.cells.length;
+}
+
 export function toggleWall(maze,edge) {
   if (edge.kind!=='free') return false;
   if (!maze.open.delete(edge.id)) { maze.open.add(edge.id); return true; }
-  if (search(maze,maze.start).queue.length===maze.mesh.cells.length) return true;
+  if (connected(maze)) return true;
   maze.open.add(edge.id);
   return false;
 }

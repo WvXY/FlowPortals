@@ -146,6 +146,7 @@ function render() {
   $('undo').disabled = !undo.length;
   $('redo').disabled = !redo.length;
   $('run').disabled = !!message;
+  $('door-goal').disabled = !plan.doors.length;
   $('issue').hidden = !message;
   $('issue').querySelector('p').textContent = message;
   $('connect').hidden = rooms.length < 2;
@@ -262,13 +263,25 @@ function showComparison(value) {
   document.querySelector('aside').scrollTop = 0;
   $('workspace').scrollIntoView({block:'nearest'});
 }
-const lab = setupMaze({current:() => current,dialog,failure});
-$('maze-tab').onclick = () => {
+const lab = setupMaze({current:() => current,dialog,failure,applyPlan:async plan => {
+  // Revalidate the fitted plan in the active editor engine, using its normal
+  // undo history. Lab metrics are never passed off as walking-flow scores.
+  if (!await load('prepare',{plan},true)) return;
+  exitMaze();
+  notify('Fitted doors applied. Undo restores your previous plan.');
+}});
+function openLab(goal) {
   if (busy || player || lab.active) return;
   closeMenus();
   focusCanvas(false);
-  lab.enter();
+  lab.enter(goal);
   if (!location.hash || location.hash==='#maze') history.replaceState(null,'','#navmesh');
+}
+$('maze-tab').onclick = () => openLab();
+$('door-goal').onchange = e => {
+  const goal=e.target.value;
+  e.target.value='flow';
+  if (goal!=='flow') openLab(goal);
 };
 function exitMaze() {
   if (!lab.active) return;

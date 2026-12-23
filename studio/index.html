@@ -50,8 +50,8 @@
       <button class="square" id="help" aria-label="How to use FlowPortals" title="How to use FlowPortals"><i data-icon="help"></i></button>
     </div>
     <div class="actions" id="maze-actions" hidden>
-      <button id="maze-import" aria-label="Import map or maze" title="Import an OBJ, plan or saved maze"><i data-icon="upload"></i><span>Import</span></button>
-      <button id="maze-svg" aria-label="Export maze SVG" title="Export maze as SVG"><i data-icon="image"></i><span>SVG</span></button>
+      <button id="maze-import" aria-label="Import map, maze or study" title="Import an OBJ, plan, maze or study"><i data-icon="upload"></i><span>Import</span></button>
+      <button id="maze-svg" aria-label="Export experiment SVG" title="Export the current experiment as SVG"><i data-icon="image"></i><span>SVG</span></button>
       <button id="maze-save" aria-label="Save maze" title="Save maze and walls as JSON"><i data-icon="download"></i><span>Save maze</span></button>
       <input id="maze-file" type="file" accept=".obj,.json" hidden>
     </div>
@@ -166,6 +166,15 @@
             <h2>Parameters</h2>
             <button type="button" id="defaults" class="link" title="Restore default parameters"><i data-icon="rotate"></i>Reset</button>
           </div>
+          <div class="door-goals">
+            <label for="door-goal">Door objective</label>
+            <select id="door-goal" aria-describedby="door-goal-hint">
+              <option value="flow">Walking flow</option>
+              <option value="visibility">Visibility · Lab</option>
+              <option value="exits">Exit distance · Lab</option>
+            </select>
+            <small id="door-goal-hint">Visibility and Exits open this plan in Navmesh Lab to set fixed points and optimize doors.</small>
+          </div>
           <form id="options">
             <fieldset class="control" id="optimizer" aria-describedby="method-hint">
               <legend>Optimizer</legend>
@@ -262,9 +271,18 @@
     </aside>
   </main>
   <main id="maze-lab" aria-label="Navmesh Lab · Experimental" hidden>
-    <section class="maze-stage" aria-label="Maze playground">
+    <div class="lab-head">
+      <div class="row lab-title"><h1>Navmesh Lab</h1><span>Experimental</span><button id="maze-help" class="square" aria-label="How to use Navmesh Lab"><i data-icon="help"></i></button></div>
+      <div class="lab-tabs" role="group" aria-label="Experiment">
+        <button data-experiment="maze" aria-pressed="true"><i data-icon="maze"></i>Maze</button>
+        <button data-experiment="visibility" aria-pressed="false"><i data-icon="eye"></i>Visibility</button>
+        <button data-experiment="exits" aria-pressed="false"><i data-icon="enter"></i>Exits</button>
+      </div>
+    </div>
+    <section class="maze-stage" aria-label="Navmesh experiment">
       <div class="maze-toolbar">
-        <div id="maze-modes" role="group" aria-label="Maze tools">
+        <div id="study-sites" class="study-only" role="group" aria-label="Choose a point to move"></div>
+        <div id="maze-modes" class="maze-only" role="group" aria-label="Maze tools">
           <button data-maze-mode="play" aria-pressed="true"><i data-icon="play"></i>Play</button>
           <button data-maze-mode="walls" aria-pressed="false"><i data-icon="wall"></i>Walls</button>
           <button data-maze-mode="start" aria-pressed="false"><i data-icon="pin"></i>Start</button>
@@ -280,11 +298,11 @@
       <div id="maze-win" role="status" hidden><i data-icon="flag"></i><strong>Exit reached!</strong><span id="maze-finish"></span><button id="maze-again">New maze</button></div>
       <div id="maze-alert" role="status" hidden></div>
       <div class="maze-caption"><span id="maze-instruction"></span><button id="maze-back" aria-label="Step back" title="Step back (Backspace)"><i data-icon="undo"></i>Back</button></div>
-      <div class="maze-legend"><span><b></b>You</span><span><b></b>Exit</span><span><b></b>Doorway</span><span id="maze-count"></span></div>
+      <div class="maze-legend"><span class="maze-only"><b></b>You</span><span class="maze-only"><b></b>Exit</span><span class="maze-only"><b></b>Doorway</span><div class="study-only" id="study-legend"></div><span id="maze-count"></span></div>
     </section>
     <aside id="maze-panel" aria-label="Navmesh Lab controls">
-      <div class="row lab-title"><h1>Navmesh Lab</h1><span>Experimental</span><button id="maze-help" class="square" aria-label="How to use Navmesh Lab"><i data-icon="help"></i></button></div>
-      <div class="maze-score">
+      <div class="maze-score study-only" id="study-score" aria-live="polite"></div>
+      <div class="maze-score maze-only">
         <div class="row"><strong id="maze-status">Find the exit</strong><button id="maze-restart" title="Restart this maze (R)"><i data-icon="rotate"></i>Restart</button></div>
         <div class="maze-numbers"><span>Moves<strong id="maze-steps" aria-live="polite">0</strong></span><span>Shortest<strong id="maze-par">–</strong></span><span>Visited<strong id="maze-visited">0%</strong></span></div>
       </div>
@@ -294,12 +312,29 @@
         <button id="maze-current" class="link"><i data-icon="draft"></i>Use current editor plan</button>
         <div class="maze-fields">
           <label>Mesh density<select id="maze-density"><option value="original">Original</option><option value="coarse">Coarse</option><option value="medium" selected>Medium</option><option value="fine">Fine</option></select></label>
-          <label>Seed<input id="maze-seed" type="number" min="0" max="999999" step="1" required value="42"></label>
+          <label class="maze-only">Seed<input id="maze-seed" type="number" min="0" max="999999" step="1" required value="42"></label>
+          <label class="study-only"><span id="study-count-label">Observers</span><select id="study-count"></select></label>
         </div>
-        <label class="row" for="maze-loops">Extra passages <output id="maze-loop-label">0%</output></label>
-        <input type="range" id="maze-loops" min="0" max="100" step="5" value="0">
-        <div class="row maze-buttons"><button class="outline" id="maze-generate"><i data-icon="shuffle"></i>New maze</button><button class="outline" id="maze-open">Open all</button></div>
-        <section class="maze-experiment" aria-labelledby="experiment-title">
+        <div class="study-only" id="study-controls">
+          <label id="study-range-row">Sight range<select id="study-range"><option value="3">3 m</option><option value="6" selected>6 m</option><option value="9">9 m</option><option value="12">12 m</option><option value="20">20 m</option><option value="0">Unlimited</option></select></label>
+          <label id="study-objective-row">Minimize<select id="study-objective"><option value="worst">Longest walk</option><option value="mean">Average walk</option></select></label>
+          <label class="row">Include maze walls<input id="study-dividers" type="checkbox" role="switch"></label>
+          <section class="maze-experiment" aria-labelledby="study-title">
+            <h2 id="study-title"></h2>
+            <label class="row" id="study-target-row">Move<select id="study-target"><option value="sites">Observers</option><option value="doors">Interior doors</option></select></label>
+            <p id="study-explanation"></p>
+            <button class="primary" id="study-optimize"><i data-icon="stars"></i><span>Optimize</span></button>
+            <div class="row" id="study-result" hidden><strong id="study-gain" role="status"></strong><button class="link" id="study-revert"><i data-icon="undo"></i>Revert</button></div>
+            <div id="study-door-actions" hidden>
+              <div class="row"><button class="outline" id="study-apply">Apply to Editor</button><button class="link" id="study-plan"><i data-icon="download"></i>Plan JSON</button></div>
+              <small>Apply loads this floor plan with fitted doors. Save study keeps the fixed points too.</small>
+            </div>
+          </section>
+        </div>
+        <label class="row maze-only" for="maze-loops">Extra passages <output id="maze-loop-label">0%</output></label>
+        <input class="maze-only" type="range" id="maze-loops" min="0" max="100" step="5" value="0">
+        <div class="row maze-buttons maze-only"><button class="outline" id="maze-generate"><i data-icon="shuffle"></i>New maze</button><button class="outline" id="maze-open">Open all</button></div>
+        <section class="maze-experiment maze-only" aria-labelledby="experiment-title">
           <h2 id="experiment-title"><i data-icon="maze"></i>Maze design</h2>
           <p id="maze-objective">Make the shortest route longer by rearranging dividers. Keep the start, exit and doorways fixed.</p>
           <button class="primary" id="maze-optimize" aria-describedby="maze-objective"><i data-icon="stars"></i>Optimize maze</button>
@@ -312,8 +347,9 @@
       <section class="maze-options">
         <h2>View</h2>
         <label><i data-icon="mesh"></i>Navmesh<input type="checkbox" role="switch" id="maze-mesh" checked></label>
-        <label><i data-icon="dots"></i>Player trail<input type="checkbox" role="switch" id="maze-trail" checked></label>
-        <label><i data-icon="route"></i>Show solution<input type="checkbox" role="switch" id="maze-solve"></label>
+        <label class="study-only"><i data-icon="route"></i><span id="study-detail-label">Sightlines</span><input type="checkbox" role="switch" id="study-detail" checked></label>
+        <label class="maze-only"><i data-icon="dots"></i>Player trail<input type="checkbox" role="switch" id="maze-trail" checked></label>
+        <label class="maze-only"><i data-icon="route"></i>Show solution<input type="checkbox" role="switch" id="maze-solve"></label>
       </section>
     </aside>
   </main>

@@ -1,5 +1,6 @@
 // Small stroke icons share a single 24-unit grid with the editor controls.
 const paths = {
+  eye: 'M2 12Q12-4 22 12Q12 28 2 12ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0',
   lab: 'M9 3h6m-5 0v6L4 18a2 2 0 0 0 1.7 3h12.6a2 2 0 0 0 1.7-3l-6-9V3M7 14h10',
   maze: 'M3 9V3h18v12h-4V7h-6v5H7v5h6v-5m8 7v2H3v-8M7 3v4M17 21v-2',
   flag: 'M5 21V4m0 1c5-5 9 5 15 0v10c-6 5-10-5-15 0',

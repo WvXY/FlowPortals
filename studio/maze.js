@@ -3,6 +3,9 @@ import {clamp} from './plan.js';
 import {buildMesh,carve,directions,neighbors,optimizeMaze,restoreMaze,saveMaze,shortest,toggleWall} from './maze-graph.js';
 import {mapGroups,mapURL} from './maze-maps.js';
 import {drawMaze,projection} from './maze-view.js';
+import {setupStudies} from './lab-panel.js';
+import {savePlacement} from './lab-analysis.js';
+import {fittedPlan} from './lab-portals.js';
 
 const $ = id => document.getElementById(id);
 const el = id => $(`maze-${id}`);
@@ -22,11 +25,12 @@ function download(name,data,type) {
   setTimeout(() => URL.revokeObjectURL(a.href),10000);
 }
 
-export function setupMaze({current,dialog,failure}) {
+export function setupMaze({current,dialog,failure,applyPlan}) {
   const board = el('board'), source=el('source'), seed=el('seed'), density=el('density'), loops=el('loops');
   let view, maze, requestId=0, mode='play', active=false, gesture, timer, sourceId;
   let path=[], par=0, edits=[];
   const camera = {zoom:1,pan:[0,0]};
+  const studies=setupStudies({getMaze:()=>maze,redraw:render,say,failure});
   for (const [label,group] of Object.entries(mapGroups)) {
     const section = document.createElement('optgroup');
     section.label=label;
@@ -50,6 +54,11 @@ export function setupMaze({current,dialog,failure}) {
   }
   function render() {
     if (!maze || !active || !board.clientWidth) return;
+    const study=studies.current;
+    board.dataset.mode=study ? 'study' : mode;
+    el('instruction').textContent=study ? (study.model.kind==='visibility'
+      ? `Tap a triangle to move observer ${study.active+1}. Select another number to switch.`
+      : `Tap a boundary dot to move exit ${study.active+1}, or a triangle to inspect its route.`) : tools[mode];
     const steps = path.length-1, won=path.at(-1)===maze.goal;
     const count = maze.mesh.cells.length;
     el('steps').textContent=steps;
@@ -57,15 +66,16 @@ export function setupMaze({current,dialog,failure}) {
     el('visited').textContent=`${Math.round(100*new Set(path).size/count)}%`;
     el('status').textContent=won ? 'Solved' : mode==='play' ? 'Find the exit' : 'Editing maze';
     el('count').textContent=`${count} cells`;
-    el('back').disabled=mode==='play' ? !steps : !edits.length;
-    el('back').lastChild.textContent=mode==='play' ? 'Back' : 'Undo';
-    el('back').setAttribute('aria-label',mode==='play' ? 'Step back' : 'Undo maze edit');
-    el('win').hidden=!won || mode!=='play';
+    const playing=!study && mode==='play';
+    el('back').disabled=study ? !study.history.length : playing ? !steps : !edits.length;
+    el('back').lastChild.textContent=playing ? 'Back' : 'Undo';
+    el('back').setAttribute('aria-label',playing ? 'Step back' : 'Undo edit');
+    el('win').hidden=!won || !playing;
     if (won) el('finish').textContent=`${steps} moves · ${steps===par ? 'Shortest route!' : `best possible: ${par}`}`;
     el('in').disabled=camera.zoom>=6;
     el('out').disabled=camera.zoom<=1;
     board.innerHTML=drawMaze(maze,view,board.clientWidth,board.clientHeight,{
-      ...camera,mode,path,showMesh:el('mesh').checked,trail:el('trail').checked,solution:el('solve').checked,
+      ...camera,mode,path,study,showMesh:el('mesh').checked,trail:el('trail').checked,solution:el('solve').checked,
     });
   }
   function resetCamera() { camera.zoom=1;camera.pan=[0,0]; }
@@ -93,6 +103,7 @@ export function setupMaze({current,dialog,failure}) {
   }
   function back() {
     if (!maze) return;
+    if (studies.current) return studies.undo();
     if (mode==='play') {
       if (path.length>1) { path.pop();followPlayer(); }
     } else if (edits.length) {
@@ -147,7 +158,9 @@ export function setupMaze({current,dialog,failure}) {
       const mesh = density.value===maze.mesh.density ? maze.mesh : buildMesh(view,density.value);
       const number = shuffle ? (seed.valueAsNumber+1)%1000000 : seed.valueAsNumber;
       const percent=loops.valueAsNumber;
-      setMaze(carve(mesh,number,shuffle && percent===100 ? 0 : percent));
+      const next=carve(mesh,number,shuffle && percent===100 ? 0 : percent);
+      if (mesh!==maze.mesh) studies.reset(next);
+      setMaze(next);
     } catch (error) {sync();failure(error);}
   }
   function optimize() {
@@ -166,18 +179,22 @@ export function setupMaze({current,dialog,failure}) {
   }
   function loading(value) {
     board.setAttribute('aria-busy',String(value));
+    studies.disable(value || !maze);
     for (const name of ['save','svg','restart','generate','open','optimize','revert','seed','loops','density','back']) el(name).disabled=value || !maze;
     if (!value) render();
   }
   async function load(id,get) {
+    studies.cancel();
     const token=++requestId;
     if (!seed.checkValidity()) seed.value=maze?.seed ?? 42;
     loading(true);
     try {
-      const {next,record} = await get();
+      const {next,record,goal} = await get();
       if (token!==requestId) return;
       const mesh=buildMesh(next,record ? record.density : density.value);
       const game = record ? restoreMaze(mesh,record) : carve(mesh,seed.valueAsNumber,loops.valueAsNumber);
+      // Validate any saved placement before replacing the current workspace.
+      studies.reset(game,record,goal);
       view=next;sourceId=id;
       custom.remove();
       if (id==='custom') {
@@ -217,9 +234,16 @@ export function setupMaze({current,dialog,failure}) {
   };
   el('import').onclick=() => el('file').click();
   el('file').onchange=e => {importFile(e.target.files[0]);e.target.value='';};
-  el('save').onclick=() => download(`${view.plan.name}-${maze.seed}.maze.json`,JSON.stringify(saveMaze(maze,view.plan)),'application/json');
-  el('svg').onclick=() => download(`${view.plan.name}-${maze.seed}.svg`,drawMaze(maze,view,1500,1100,{
-    print:true,solution:el('solve').checked,showMesh:el('mesh').checked,
+  const fitted=() => fittedPlan(view.plan,studies.current.model);
+  $('study-apply').onclick=() => applyPlan(fitted());
+  $('study-plan').onclick=() => download(`${view.plan.name}-doors.json`,JSON.stringify(fitted(),null,2),'application/json');
+  el('save').onclick=() => {
+    const record=saveMaze(maze,view.plan);
+    if (studies.current) record.experiment=savePlacement(studies.current);
+    download(`${view.plan.name}-${maze.seed}.${record.experiment?.kind ?? 'maze'}.json`,JSON.stringify(record),'application/json');
+  };
+  el('svg').onclick=() => download(`${view.plan.name}-${maze.seed}-${studies.current?.model.kind ?? 'maze'}.svg`,drawMaze(maze,view,1500,1100,{
+    print:true,study:studies.current,solution:el('solve').checked,showMesh:el('mesh').checked,
   }),'image/svg+xml');
   el('generate').onclick=el('again').onclick=() => generate(true);
   el('open').onclick=() => {loops.value='100';generate();};
@@ -236,7 +260,13 @@ export function setupMaze({current,dialog,failure}) {
     setMode(b.dataset.mazeMode);
     if (mode==='play') followPlayer(); else render();
   };
-  el('help').onclick=() => dialog('Navmesh Lab · Experimental',`<p>Maze design is the first navmesh experiment. Follow the green arrows to the amber flag. Tap a lit triangle, or move with the arrow keys or WASD. Backspace undoes a step and R restarts.</p>
+  el('help').onclick=() => dialog('Navmesh Lab · Experimental',`<p>Switch experiments without losing the current puzzle. Changing the map or mesh density starts a new set of experiments. Save study keeps the active placement and maze in one JSON file.</p>
+    <h3>Visibility</h3><p>Select a numbered observer and tap a triangle to move it. Sightlines show the active observer’s view. Coverage counts the area of triangles whose centers are visible from any observer. Overlap counts those seen by two or more.</p>
+    <h3>Exits</h3><p>Choose an exit, then tap a perimeter dot. Tap inside the plan to inspect a route. Distances follow triangle centers and shared edge midpoints, not unobstructed straight lines. These estimates do not model crowds, exit widths or building codes.</p>
+    <h3>Optimize interior doors</h3><p>In Visibility or Exits, set Move to Interior doors. Place your points, then Optimize doors. A coarse and fine sweep slides openings along their own walls. Observers, exits and triangle samples stay fixed.</p>
+    <p>Use Revert to undo. Apply to Editor loads the fitted floor plan; Plan JSON exports just that plan. Save study keeps the original reference mesh, fixed points and fitted openings together.</p>
+    <p>Both studies use the floor plan by default. Include maze walls adds your current dividers. Moves that disconnect cells are rejected. Backspace undoes a placement.</p>
+    <h3>Play a maze</h3><p>Follow the green arrows to the amber flag. Tap a lit triangle, or move with the arrow keys or WASD. Backspace undoes a step and R restarts.</p>
     <h3>Optimize the maze</h3><p>Optimize maze swaps internal dividers to lengthen the shortest solution. The map, doors, start, exit and number of passages stay fixed. All cells remain reachable. A longer solution takes more moves, but is not necessarily harder to solve.</p>
     <p>A successful search restarts play. Compare the move counts, use Show solution to see the new route, or Revert to restore the previous layout. The original mesh may have too few alternate paths to improve.</p>
     <h3>Build your own maze</h3><p>Select a map, copy your editor plan, or import an OBJ, a plan or a saved maze. Drag to pan and scroll to zoom. The editor stays unchanged.</p>
@@ -261,8 +291,8 @@ export function setupMaze({current,dialog,failure}) {
   board.onpointerdown=e => {
     if (!maze || !e.isPrimary || e.button!==0) return;
     board.focus({preventScroll:true});
-    const {cell,edge}=e.target.dataset;
-    gesture = {cell:Number(cell),edge:Number(edge),x:e.clientX,y:e.clientY,pan:camera.pan};
+    const {cell,edge,site}=e.target.dataset;
+    gesture = {cell:Number(cell),edge:Number(edge),site:Number(site),x:e.clientX,y:e.clientY,pan:camera.pan};
     board.setPointerCapture(e.pointerId);
   };
   board.onpointermove=e => {
@@ -276,21 +306,24 @@ export function setupMaze({current,dialog,failure}) {
   board.onpointerup=e => {
     if (!gesture || !e.isPrimary) return;
     const g=gesture;gesture=null;
-    if (!g.drag) change(g.cell,g.edge);
+    if (g.drag) return;
+    if (studies.current) studies.change(g.cell,g.site);
+    else change(g.cell,g.edge);
   };
   window.addEventListener('keydown',e => {
     if (!active || !maze || board.getAttribute('aria-busy')==='true' || $('modal').open || e.target.matches('input,select') || e.metaKey || e.ctrlKey || e.altKey) return;
     const key=e.key.toLowerCase();
-    if (key==='escape') {setMode('play');render();}
-    else if (key==='backspace') {e.preventDefault();back();}
-    else if (key==='r') restart();
+    if (key==='backspace') {e.preventDefault();back();}
     else if (key==='f') el('fit').click();
+    else if (studies.current) return;
+    else if (key==='escape') {setMode('play');render();}
+    else if (key==='r') restart();
     else if (keys[key] && mode==='play') {
       e.preventDefault();move(directions(maze,path.at(-1))[keys[key]]);
     }
   });
   new ResizeObserver(render).observe(board);
-  function show(value) {
+  function show(value,goal) {
     active=value;
     document.body.classList.toggle('in-maze',value);
     $('studio-main').hidden=$('studio-actions').hidden=value;
@@ -299,10 +332,15 @@ export function setupMaze({current,dialog,failure}) {
     if (value) {
       $('editor').setAttribute('aria-pressed','false');
       $('compare').setAttribute('aria-pressed','false');
-      if (maze) render(); else loadPreset(source.value);
+      if (goal) {
+        const next=current();
+        if (maze && JSON.stringify(view.plan)===JSON.stringify(next.plan)) studies.select(goal,'doors');
+        else load('custom',async () => ({next,goal}));
+      } else if (maze) render(); else loadPreset(source.value);
     } else {
+      studies.cancel();
       requestId++;gesture=null;loading(false);sync();
     }
   }
-  return {get active(){return active;},enter:() => show(true),leave:() => show(false),importFile};
+  return {get active(){return active;},enter:goal => show(true,goal),leave:() => show(false),importFile};
 }

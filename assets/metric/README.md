@@ -50,9 +50,10 @@ outer bounding box in metres. The opening count excludes the fixed entrance.
 
 ## Parallel-door alternatives
 
-All four are available in **Navmesh Lab → Map → Parallel doors** for the
-experimental maze optimizer in either build. To optimize **door positions**
-on these layouts, use the [Python-backed Studio](../../README.md).
+All four are available in **Navmesh Lab → Map → Parallel doors** in either
+build. Visibility and Exits can optimize the interior doors with fixed points.
+Use the [Python-backed Studio](../../README.md) for the regular Walking flow
+editor and optimizer on these four plans.
 The wall geometry matches the corresponding portable plan. Open the alternative
 JSON directly, not the OBJ. The browser-only optimizer still requires unique
 room pairs.

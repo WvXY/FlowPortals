@@ -130,14 +130,97 @@ For [28 metric versions of the OBJ assets](assets/metric/README.md), use
 **Import** rather than **Examples**. Choose a JSON file to keep its fitted doors,
 entry and labels, or the matching OBJ for wall geometry alone. Four extra
 [parallel-door layouts](assets/metric/README.md#parallel-door-alternatives)
-work in Navmesh Lab on both builds. Optimizing **door placements** for those
-four requires Python-backed Studio. The original benchmark inputs are unchanged.
+work in Navmesh Lab on both builds, including fixed-site door studies. The
+regular **Walking flow** editor still needs Python for parallel pairs. The
+original benchmark inputs are unchanged.
 
 ### Navmesh Lab (experimental)
 
 Open **Navmesh Lab** next to **Editor** and **Compare**, or append `#navmesh`
 to the Studio URL. Old `#maze` links still work. The lab uses a copy of the
 navmesh; experiments never replace your saved floor plan.
+
+Choose **Maze**, **Visibility** or **Exits** above the map controls. The two
+placement studies use the floor plan with its original door cuts by default.
+Turn on **Include maze walls** to study the same points with your generated or
+edited dividers. Switching experiments preserves the puzzle and placements;
+changing maps or mesh density resets the studies. **Save study** downloads the
+active locations, settings and maze as JSON; **Import** restores them. **SVG**
+exports the active overlay.
+
+#### Visibility coverage
+
+Place up to six observers. Choose a number, then click a triangle to move that
+observer. Adjust **Sight range** or select **Unlimited**. The highlighted rays
+show the selected observer's sightlines; shading combines all observers.
+A triangle counts as visible if its center is in range and the straight line
+to it does not hit a wall. Open doorways transmit sight. Coverage estimates the
+union of visible floor area, weighting each triangle by its area; overlap is
+the share seen by two or more observers. **Optimize coverage** tries every
+triangle center in turn for each observer, keeping improvements.
+
+#### Exit placement
+
+Choose an exit number and tap a white perimeter dot to move it. Click a triangle
+to inspect its nearest exit and route; **Show farthest** restores the longest
+route. The heatmap runs from green (near) to red (far). **Optimize exits** can
+minimize the worst walk or the area-weighted average walk. Candidate exits are
+perimeter-edge midpoints; route lengths in metres follow triangle centers via
+open shared-edge midpoints. This is a graph approximation, not an evacuation
+simulation or building-code check. It ignores exit width, capacity and crowds.
+
+Both studies use up to four passes of single-location swaps, not a guaranteed
+global optimum. **Revert** undoes the last optimization. Keep density fixed when
+comparing results: it changes the sample points and possible locations.
+
+#### Optimize doors instead of moving the points
+
+In **Editor → Door objective**, choose **Visibility** or **Exit distance** to
+open your current floor plan in the corresponding Lab study. Or in either
+study, set **Move → Interior doors**. Place your observers or exits, choose a
+sight range or exit objective, and click **Optimize doors**. The orange spans
+are the actual openings. The search holds all selected points, triangle samples,
+area weights, exterior geometry and entrance fixed. You can still optimize the
+points separately by changing **Move** back to **Observers** or **Exits**.
+
+The two Studio builds share this browser-side search. It makes up to two passes
+along the current wall segments, testing coarse positions and refining around
+the best. Unlike the editor's flow optimizers this can cross flat visibility
+scores without taking derivatives. It preserves door order, widths and the
+0.20 m gap between parallel openings. New portal intervals are clipped to the
+same reference triangle sides. A candidate that disconnects any triangle is
+rejected, including when **Include maze walls** is on.
+
+- **Revert** restores the previous study layout. Cancel leaves it unchanged.
+- **Apply to Editor** loads the fitted floor plan with normal editor undo and
+  recomputes walking flow. **Plan JSON** downloads just the floor plan. Use
+  Python-backed Studio to edit a plan containing parallel room connections.
+- **Save study** retains the reference plan, fixed points, objective, optional
+  maze walls and optimized opening offsets. Use this rather than the plan alone
+  to reproduce a score: re-triangulating an edited plan can change the samples.
+
+Run `node unittest/benchmark-door-goals.mjs` to compare **moving only doors**
+across all 32 layouts. This uses two fixed points and the settings below.
+
+| Objective | Floor plan: initial → fitted | With maze walls: initial → fitted |
+| --- | ---: | ---: |
+| Visible area | 53.30% → 56.74% | 14.06% → 15.39% |
+| Longest walk to an exit | 16.48 → 15.83 m | 26.31 → 23.39 m |
+| Average walk to an exit | 8.25 → 7.88 m | 12.43 → 11.37 m |
+
+#### Reproduce the placement comparison
+
+`node unittest/benchmark-lab.mjs` compares each study with two initial points:
+one by the original entrance and one far away in straight-line distance. It
+uses medium meshes, seed 42, no extra maze passages and a 6 m sight range.
+These are equal-weight means over 32 layouts, including the four parallel-door
+alternatives. The two exit objectives are optimized in separate runs.
+
+| Objective | Floor plan: initial → optimized | With maze walls: initial → optimized |
+| --- | ---: | ---: |
+| Visible area | 53.3% → 82.0% | 14.1% → 33.2% |
+| Longest walk to an exit | 16.48 → 12.84 m | 26.31 → 20.06 m |
+| Average walk to an exit | 8.25 → 6.47 m | 12.43 → 8.94 m |
 
 #### Experiment: maze design
 
