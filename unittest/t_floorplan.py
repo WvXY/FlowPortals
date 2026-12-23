@@ -6,6 +6,7 @@ import pytest
 from e_setup import build_layout, load_case
 from f_layout import FLayout
 from g_primitives import Point
+from u_cdt import CDT
 from u_geometry import remove_vertex, split_half_edge
 from u_obj_loader import UObjLoader
 
@@ -25,6 +26,26 @@ def test_bundled_floor_plans(path):
         # Implicit polygons close from the last input vertex to the first.
         assert len(layout.border_edges) == len(data.verts)
         assert len(layout.faces) == len(data.verts) - 2
+
+
+def test_triangulation_arrays_and_unconstrained_diagonal():
+    vertices = [(0, 0), (1, 0), (1, 1), (0, 1)]
+    mesh = CDT()
+    mesh.insert_vertices(vertices)
+    mesh.insert_edges()
+    mesh.erase_outer_triangles()
+
+    np.testing.assert_array_equal(mesh.get_vertices(to_numpy=True), vertices)
+    np.testing.assert_array_equal(
+        mesh.get_triangles(to_numpy=True),
+        [tri.vertices for tri in mesh.get_triangles()],
+    )
+    edges = mesh.get_edges()
+    assert len(edges) == 5
+    assert len(edges - mesh.get_fixed_edges()) == 1
+    np.testing.assert_array_equal(
+        mesh.get_edges(to_numpy=True), [(e.v1, e.v2) for e in sorted(edges)]
+    )
 
 
 def test_invalid_constraint_rejected_before_triangulation():
@@ -49,11 +70,13 @@ def test_room_generation():
 
 
 def test_layout_numbering_and_reinitialization_are_independent():
-    first, _ = load_case(1)
+    first, config = load_case(1)
     other, _ = load_case(2)
     assert first.get_by_vid(0) != other.get_by_vid(0)
-    assert first.get_by_eid(6) is not other.get_by_eid(6)
-    assert first.get_by_eid(6).is_outer
+    entrance = first.get_by_eid(config.front_door[0])
+    assert entrance is not other.get_by_eid(entrance.eid)
+    assert entrance.is_outer
+    assert (entrance.ori.vid, entrance.to.vid) == (4, 3)
     for layout, size in ((first, 5), (other, 6)):
         original = layout.adj_m.copy()
         layout.init_rooms()

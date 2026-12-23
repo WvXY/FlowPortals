@@ -102,7 +102,7 @@ l -2/1 -1/2
     assert restored == view
 
 
-@pytest.mark.parametrize("index, count", enumerate([2, 5, 6]))
+@pytest.mark.parametrize("index, count", [(0, 2), (1, 5), (2, 6)])
 def test_examples(index, count):
     plan = example(index)
     assert plan["entrance"] and len(plan["doors"]) == count - 1

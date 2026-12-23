@@ -53,7 +53,7 @@ schedule.
 
 The reference is commit `f011e13`, before the batching and search changes. The
 reference uses the same timing boundaries as the command above, with its own
-original configuration. Both versions used the same pinned PythonCDT build on
+original configuration. Both measurements used PythonCDT commit `13456f5` on
 Linux x86-64, Python 3.13.5 and NumPy 2.5.5. Timings are local measurements, not
 CI performance thresholds. The machine was shared with other work, so expect
 some variation. Each entry is the median of three 200-step runs, without a GUI.

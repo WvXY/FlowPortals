@@ -1,10 +1,9 @@
-# Constraint Delaunay Triangulation
-# use CDT python binding
-# https://github.com/artem-ogre/PythonCDT
+"""Constrained Delaunay triangulation using PythonCDT."""
+
+from itertools import combinations
 
 import numpy as np
-
-import PythonCDT as cdt
+import pythoncdt as cdt
 
 
 class CDT:
@@ -53,17 +52,13 @@ class CDT:
     # get data
     def get_triangles(self, to_numpy=False):
         if to_numpy:
-            return np.array(
-                [
-                    [tri.vertices[0], tri.vertices[1], tri.vertices[2]]
-                    for tri in self.t.triangles
-                ]
-            )
+            return self.t.triangles_array(copy=False)["vertices"].astype(int)
         return self.t.triangles
 
     def get_vertices(self, to_numpy=False):
         if to_numpy:
-            return np.array([[v.x, v.y] for v in self.t.vertices])
+            points = self.t.vertices_array(copy=False)
+            return np.column_stack((points["x"], points["y"]))
         return self.t.vertices
 
     def get_fixed_edges(self, to_numpy=False):
@@ -72,6 +67,13 @@ class CDT:
         return self.t.fixed_edges
 
     def get_edges(self, to_numpy=False):
+        # PythonCDT exposes fixed edges only; include unconstrained sides too.
+        edges = {
+            cdt.Edge(a, b)
+            for triangle in self.t.triangles
+            for a, b in combinations(triangle.vertices, 2)
+        }
         if to_numpy:
-            return np.array([[e.v1, e.v2] for e in self.t.edges])
-        return self.t.edges
+            pairs = [(e.v1, e.v2) for e in sorted(edges)]
+            return np.array(pairs, dtype=int).reshape(-1, 2)
+        return edges

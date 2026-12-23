@@ -12,17 +12,20 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        source: ["", "./PythonCDT"]
     env:
       MPLBACKEND: Agg
-      CMAKE_ARGS: "-DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DPYBIND11_FINDPYTHON=ON"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - name: Fetch PythonCDT sources and version tags
+        if: matrix.source
+        run: git submodule update --init --recursive
+      - uses: actions/setup-python@v7
         with:
-          submodules: recursive
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install dependencies and the pinned PythonCDT binding
-        run: python -m pip install numpy matplotlib pytest ./PythonCDT
+          python-version-file: .python-version
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt ${{ matrix.source }}
       - name: Test
         run: python -m pytest -q

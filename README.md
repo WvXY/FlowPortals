@@ -18,31 +18,32 @@ See [how optimization works](docs/optimization.md) and the
 
 ## Setup
 
-Use Python 3.11 or newer and a C++17 compiler. A fresh checkout can fetch the
-pinned PythonCDT source and its dependencies in one command:
+Use Python 3.14. PythonCDT provides prebuilt wheels for Linux, macOS
+and Windows, so most installations need neither a compiler nor Git submodules.
 
 ```bash
-git clone --recurse-submodules https://github.com/WvXY/FlowPortals.git
+git clone https://github.com/WvXY/FlowPortals.git
 cd FlowPortals
-```
-
-For an existing checkout, run `git submodule update --init --recursive` first.
-Then, from the repository root:
-
-```bash
-python -m venv .venv
+python3.14 -m venv .venv
 source .venv/bin/activate
-python -m pip install numpy matplotlib pytest
-# The pinned CDT sources need the policy setting with CMake 4.
-export CMAKE_ARGS="-DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DPYBIND11_FINDPYTHON=ON"
-python -m pip install ./PythonCDT
+python -m pip install -r requirements.txt
 python -m pytest -q
 ```
 
-In PowerShell, activate with `.venv\Scripts\Activate.ps1` and use
-`$env:CMAKE_ARGS = "-DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DPYBIND11_FINDPYTHON=ON"`
-instead of `export`. If `PythonCDT.Triangulation` is missing, check that the
-binding is installed in the same environment as the Python running the script.
+In PowerShell, create the environment with `py -3.14 -m venv .venv` and activate
+it with `.venv\Scripts\Activate.ps1`. If you use uv, `uv venv --seed` reads
+[.python-version](.python-version), the same version pin used by CI.
+When switching from an older Python version, create a fresh environment rather
+than reusing packages built for the old interpreter.
+
+To build the pinned PythonCDT submodule from source instead, use a C++17
+compiler compatible with your Python environment's C++ runtime. Run these
+commands in place of the install command above:
+
+```bash
+git submodule update --init --recursive
+python -m pip install -r requirements.txt ./PythonCDT
+```
 
 ## Interactive floor plan editor
 

@@ -33,7 +33,9 @@ vis.set_axis(axis_off=True).show()
 The loader projects XZ to XY, normalizes both coordinates with the same scale
 and flips the second axis. A length of `0.05` means 5% of the normalization span,
 not 5% of the chosen wall. Duplicate XYZ vertices are merged to six decimal
-places. IDs are local to each layout and can change after re-exporting the OBJ.
+places. IDs are local to each layout. After re-exporting the OBJ or upgrading
+PythonCDT, recheck the room and half-edge IDs in custom cases: triangle order
+can change even when the walls stay in the same places.
 
 ```toml
 [[cases]]
