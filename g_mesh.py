@@ -1,22 +1,17 @@
-from g_primitives import Vertex, Edge, Face
+from g_primitives import Edge, Face, GeometryIds, Vertex
 from u_cdt import CDT
 from u_obj_loader import UObjData
 
 
 class Mesh:
-    """Half-edge data structure"""
+    """Triangular mesh with one directed half-edge per side of each face."""
 
     def __init__(self):
-        self.cdt = None
-        self.Vertex = Vertex
-        self.Edge = Edge
-        self.Face = Face
-
-        self.faces = None
-        self.edges = None
-        self.verts = None
-        self.fixed_edges = None
-
+        self.set_default_types(Vertex, Edge, Face)
+        self.verts = set()
+        self.edges = set()
+        self.faces = set()
+        self.fixed_edges = []
         self.border_edges = []
         self.inner_fixed_edges = []
 
@@ -36,7 +31,6 @@ class Mesh:
         if f_list:
             self.faces.difference_update(f_list)
 
-    # alias
     @property
     def vertices(self):
         return self.verts
@@ -50,117 +44,84 @@ class Mesh:
         self.faces.clear()
         self.edges.clear()
         self.verts.clear()
+        self.fixed_edges = []
+        self.border_edges.clear()
+        self.inner_fixed_edges.clear()
 
     def reset_all_visit_status(self, rgeos):
         for g in rgeos:
             g.reset_visit_status()
 
+    def get_by_vid(self, vid):
+        return next((v for v in self.verts if v.vid == vid), None)
+
+    def get_by_eid(self, eid):
+        return next((e for e in self.edges if e.eid == eid), None)
+
+    def get_by_fid(self, fid):
+        return next((f for f in self.faces if f.fid == fid), None)
+
     def get_block_edges(self):
-        self.inner_fixed_edges = [
-            e for e in self.edges if e.is_blocked and not e.is_outer
-        ]
-        return self.inner_fixed_edges + list(self.border_edges)
+        # Door cuts can change the interior walls after triangulation.
+        self.inner_fixed_edges = [e for e in self.edges if e.is_inner]
+        return self.inner_fixed_edges + self.border_edges
 
     def from_obj_data(self, obj_data: UObjData):
         self.create(obj_data.verts, obj_data.edges)
 
     def create(self, vertices, edges, min_dist_to_constraint_edge=0.0):
-        self.cdt = CDT(min_dist_to_constraint_edge)
-        self.cdt.insert_vertices(vertices)
-        self.cdt.insert_edges(edges)
-        self.cdt.erase_outer_triangles()
-        # self.cdt.erase_outer_triangles_and_holes()  # hole is also needed
-
-        self.fixed_edges = self.cdt.get_fixed_edges(to_numpy=True)
-        triangles = self.cdt.get_triangles(to_numpy=True)
-        vertices = self.cdt.get_vertices(to_numpy=True)
-
-        self.gen_mesh(vertices, triangles)
-        del self.cdt
+        cdt = CDT(min_dist_to_constraint_edge)
+        cdt.insert_vertices(vertices)
+        cdt.insert_edges(edges)
+        cdt.erase_outer_triangles()
+        self.fixed_edges = cdt.get_fixed_edges(to_numpy=True)
+        self.gen_mesh(
+            cdt.get_vertices(to_numpy=True), cdt.get_triangles(to_numpy=True)
+        )
 
     def gen_mesh(self, nodes, faces):
-        # self.clear()
-
-        self.verts, self.edges, self.faces = [], [], []
-        self.__init_nodes(nodes)
-        self.__init_faces(faces)
-        self.__init_half_edges(faces)
-        self.__post_processing()
-
-        self.__all_to_set()
-
-    def __init_nodes(self, nodes):
-        for i, xy in enumerate(nodes):
-            vertex = self.Vertex(xy[:2])
+        """Build twins and mark constrained edges in linear expected time."""
+        ids = GeometryIds()
+        vertices = [self.Vertex(xy[:2], ids=ids) for xy in nodes]
+        for vertex in vertices:
             vertex.is_fixed = True
-            self.verts.append(vertex)
+        triangles = []
+        directed = {}
+        for i, j, k in faces:
+            face = self.Face(ids=ids)
+            triangles.append(face)
+            sides = []
+            for a, b in ((i, j), (j, k), (k, i)):
+                if (a, b) in directed:
+                    raise ValueError(f"Duplicate directed edge: {a} -> {b}")
+                edge = self.Edge(vertices[a], vertices[b])
+                directed[a, b] = edge
+                twin = directed.get((b, a))
+                if twin is not None:
+                    edge.twin = twin
+                    twin.twin = edge
+                edge.face = face
+                edge.ori.edges.add(edge)
+                edge.to.edges.add(edge)
+                sides.append(edge)
+            for index, edge in enumerate(sides):
+                edge.prev = sides[index - 1]
+                edge.next = sides[(index + 1) % 3]
+            face.set_edges(sides)
 
-    def __init_faces(self, faces: list):
-        self.faces = [self.Face() for _ in range(len(faces))]
+        self.border_edges = []
+        self.inner_fixed_edges = []
+        for a, b in self.fixed_edges:
+            edge = directed.get((a, b)) or directed.get((b, a))
+            if edge is None:
+                continue  # Constraint outside the retained triangulation.
+            edge.is_blocked = True
+            if edge.twin is None:
+                self.border_edges.append(edge)
+            else:
+                edge.twin.is_blocked = True
+                self.inner_fixed_edges.extend((edge, edge.twin))
 
-    def __init_half_edges(self, faces):
-        for i, (fi, fj, fk) in enumerate(faces):
-            eij = self.Edge(self.verts[fi], self.verts[fj])
-            ejk = self.Edge(self.verts[fj], self.verts[fk])
-            eki = self.Edge(self.verts[fk], self.verts[fi])
-
-            # face.half_edges
-            eij.next, ejk.next, eki.next = ejk, eki, eij
-            eij.prev, ejk.prev, eki.prev = eki, eij, ejk
-            eij.face, ejk.face, eki.face = (
-                self.faces[i],
-                self.faces[i],
-                self.faces[i],
-            )
-
-            self.edges += [eij, ejk, eki]
-            self.faces[i].set_edges([eij, ejk, eki])
-
-            # node.edges
-            self.verts[fi].add_edges([eij, eki])
-            self.verts[fj].add_edges([eij, ejk])
-            self.verts[fk].add_edges([ejk, eki])
-
-    def __post_processing(self):
-        self.__set_twins()
-        self.__set_fixed_edges()
-
-    def __set_twins(self):
-        n = len(self.edges)
-        for i in range(n):
-            ei = self.edges[i]
-            if ei.twin:
-                continue
-
-            for j in range(i + 1, n):
-                ej = self.edges[j]
-                if ej.twin:
-                    continue
-
-                if ei.ori == ej.to and ei.to == ej.ori:
-                    ei.twin, ej.twin = ej, ei
-
-    def __set_fixed_edges(self):
-        for fe in self.fixed_edges:
-            v0, v1 = self.verts[fe[0]], self.verts[fe[1]]
-            v0.is_blocked = True
-            v1.is_blocked = True
-            for e in v0.half_edges:
-                if e.to == v1 or e.ori == v1:
-                    e.is_blocked = True
-
-                    if e.twin:
-                        e.twin.is_blocked = True
-                        self.inner_fixed_edges.append(e)
-                        self.inner_fixed_edges.append(e.twin)
-                    else:
-                        self.border_edges.append(e)
-
-                    break
-
-    def __all_to_set(self):
-        self.verts = set(self.verts)
-        self.edges = set(self.edges)
-        self.faces = set(self.faces)
-        self.border_edges = set(self.border_edges)
-        self.inner_fixed_edges = set(self.inner_fixed_edges)
+        self.verts = set(vertices)
+        self.faces = set(triangles)
+        self.edges = set(directed.values())

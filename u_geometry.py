@@ -11,14 +11,15 @@ def split_half_edge(edge, position):
     Edge = type(edge)
     Face = type(edge.face)
 
-    v_cut = Point(position)
+    ids = edge.ori.ids
+    v_cut = Point(position, ids=ids)
     e_new = Edge(v_cut, edge.to)
     e_new_t = Edge(edge.to, v_cut)
     v_diag, v_diag_t = edge.diagonal_vertex, edge.twin.diagonal_vertex
 
     e0, e0_t = Edge(v_cut, v_diag), Edge(v_diag, v_cut)
     e1, e1_t = Edge(v_diag_t, v_cut), Edge(v_cut, v_diag_t)
-    f0, f1 = Face(), Face()
+    f0, f1 = Face(ids=ids), Face(ids=ids)
 
     # set properties[face, twin, prev, next]
     e_new.set_properties(f0, e_new_t, e0_t, edge.next)

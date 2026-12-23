@@ -1,11 +1,17 @@
+"""Load floor-plan geometry from Wavefront OBJ files."""
+
+from dataclasses import dataclass
+from itertools import pairwise
+from pathlib import Path
+
 import numpy as np
 
 
+@dataclass(eq=False)
 class UObjData:
-    def __init__(self):
-        self.verts = None
-        self.edges = None
-        self.faces = None
+    verts: np.ndarray | None = None
+    edges: list[tuple[int, int]] | None = None
+    faces: list[tuple[int, int, int]] | None = None
 
     @property
     def vertices(self):
@@ -17,125 +23,68 @@ class UObjData:
 
 
 class UObjLoader:
-    __root_dir = "."
-
-    @classmethod
-    def load(cls, obj_path):
-        data = cls.__load(obj_path)  # Use cls instead of self
-        assert data is not None, f"Failed to load {obj_path}"
-        return data
+    __root_dir = Path(__file__).resolve().parent
 
     @classmethod
     def set_root_dir(cls, root_dir):
-        cls.__root_dir = root_dir  # Use cls instead of self
+        cls.__root_dir = Path(root_dir)
 
-    # ----------------- Private -----------------
     @classmethod
-    def __load(cls, obj_file):
-        obj_data = cls.__load_raw_obj(cls.__root_dir + obj_file)
-        cls.__optimize(obj_data)
-        cls.__flip_z(obj_data)
-        return obj_data
-
-    @staticmethod
-    def __load_raw_obj(obj_path):
-        with open(obj_path, "r") as f:
-            ls = f.readlines()
-
+    def load(cls, obj_path: str | Path) -> UObjData:
+        # Existing case files spell project-relative paths as '/assets/...'.
+        if isinstance(obj_path, str) and obj_path.startswith("/assets/"):
+            obj_path = obj_path[1:]
+        path = cls.__root_dir / obj_path
         vertices, edges, faces = [], [], []
-        for l in ls:
-            if l.startswith("v "):
-                _process_vertices(vertices, l)
-            elif l.startswith("l "):
-                _process_edges(edges, l)
-            elif l.startswith("f "):
-                _process_faces(faces, l)
+        with path.open(encoding="utf-8") as source:
+            for line in source:
+                fields = line.partition("#")[0].split()
+                if not fields:
+                    continue
+                kind, *values = fields
+                if kind == "v":
+                    if len(values) < 3:
+                        raise ValueError(f"Expected XYZ coordinates in {path}")
+                    vertices.append(tuple(map(float, values[:3])))
+                elif kind == "l":
+                    edges.extend(pairwise(_indices(values, len(vertices))))
+                elif kind == "f" and len(values) == 3:
+                    faces.append(_indices(values, len(vertices)))
 
-        data = UObjData()
-        if vertices:
-            data.verts = np.array(vertices, dtype=np.float64)
-        if edges:
-            data.edges = np.array(edges, dtype=np.int64)
-        if faces:
-            data.faces = np.array(faces, dtype=np.int64)
+        if not vertices:
+            raise ValueError(f"No vertices in {path}")
+        # Preserve first occurrence order: case edge IDs depend on it.
+        unique = []
+        lookup = {}
+        remap = []
+        for vertex in vertices:
+            key = tuple(round(coord, 6) for coord in vertex)
+            if key not in lookup:
+                lookup[key] = len(unique)
+                unique.append(vertex)
+            remap.append(lookup[key])
 
-        return data
-
-    @staticmethod
-    def __optimize(obj_data):
-        """remove duplicates and normalize"""
-        UObjLoader.__remove_duplicates(obj_data)
-        UObjLoader.__normalize(obj_data)
-
-    @staticmethod
-    def __remove_duplicates(obj_data):
-        vertex_map = {}
-        unique_vertices = []
-        new_index = 0
-
-        def hash_vertex(vertex):
-            return "".join([str(round(x, 6)) for x in vertex])
-
-        for i, vertex in enumerate(obj_data.verts):
-            if hash_vertex(vertex) not in vertex_map:
-                vertex_map[hash_vertex(vertex)] = new_index
-                unique_vertices.append(vertex)
-                new_index += 1
-
-        if obj_data.edges is not None:
-            obj_data.edges = [
-                (
-                    vertex_map[hash_vertex(obj_data.verts[start])],
-                    vertex_map[hash_vertex(obj_data.verts[end])],
-                )
-                for start, end in obj_data.edges
-            ]
-        if obj_data.faces is not None:
-            obj_data.faces = [
-                (
-                    vertex_map[hash_vertex(obj_data.verts[face[0]])],
-                    vertex_map[hash_vertex(obj_data.verts[face[1]])],
-                    vertex_map[hash_vertex(obj_data.verts[face[2]])],
-                )
-                for face in obj_data.faces
-            ]
-        obj_data.verts = np.array(unique_vertices)
-
-    @staticmethod
-    def __normalize(obj_data):
-        normalize = lambda x: (x - np.min(x)) / (np.max(x) - np.min(x))
-        obj_data.verts = normalize(np.delete(obj_data.verts, 1, 1))
-
-    @staticmethod
-    def __flip_z(obj_data):
-        obj_data.verts[:, 1] = 1 - obj_data.verts[:, 1]
+        # Project Rhino's XZ plane, normalize both axes at the same scale,
+        # then flip Z to match the navigation coordinates.
+        points = np.array(unique, dtype=float)[:, [0, 2]]
+        span = np.ptp(points)
+        if span == 0:
+            raise ValueError(f"Cannot normalize zero-span geometry in {path}")
+        points = (points - points.min()) / span
+        points[:, 1] = 1 - points[:, 1]
+        return UObjData(
+            points,
+            [(remap[a], remap[b]) for a, b in edges] or None,
+            [(remap[a], remap[b], remap[c]) for a, b, c in faces] or None,
+        )
 
 
-# ----------------- Utility functions -----------------
-def _process_edges(edges_list, raw_data):
-    # "l 1 2 3 4" -> [0, 1, 2, 3]
-    edges_raw = [int(i) - 1 for i in raw_data.split(" ")[1:]]
-
-    if len(edges_raw) == 2:
-        edges_list.append(edges_raw)
-    elif len(edges_raw) >= 3:
-        for i in range(len(edges_raw) - 1):
-            edges_list.append([edges_raw[i], edges_raw[i + 1]])
-    return True
-
-
-def _process_faces(faces_list, raw_data):
-    # "f 1/1/1 2/2/2 3/3/3" -> [0, 1, 2] only first matter
-    face_raw = [ls.split("/")[0] for ls in raw_data.split(" ")]
-
-    if len(face_raw) != 3:
-        return False
-
-    faces_list.append([int(x) - 1 for x in face_raw[1:]])
-    return True
-
-
-def _process_vertices(vertices_list, raw_data):
-    # "v 1.0 2.0 3.0" -> [1.0, 2.0, 3.0]
-    vertices_list.append([float(x) for x in raw_data.split(" ")[1:]])
-    return True
+def _indices(fields, vertex_count):
+    """Translate OBJ's one-based or relative vertex references to zero-based."""
+    indices = []
+    for field in fields:
+        index = int(field.partition("/")[0])
+        if index == 0 or abs(index) > vertex_count:
+            raise ValueError(f"Invalid OBJ vertex index: {index}")
+        indices.append(index - 1 if index > 0 else vertex_count + index)
+    return tuple(indices)

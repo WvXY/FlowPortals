@@ -9,6 +9,7 @@ import PythonCDT as cdt
 
 class CDT:
     def __init__(self, min_dist_to_constraint_edge=0.0):
+        self._vertex_count = 0
         self.t = cdt.Triangulation(
             cdt.VertexInsertionOrder.AS_PROVIDED,
             cdt.IntersectingConstraintEdges.TRY_RESOLVE,
@@ -17,16 +18,27 @@ class CDT:
 
     # input data
     def insert_vertices(self, vertices: list | np.ndarray):
-        self.t.insert_vertices([cdt.V2d(*v) for v in vertices])
+        points = [cdt.V2d(*v) for v in vertices]
+        self.t.insert_vertices(points)
+        self._vertex_count += len(points)
 
-    def insert_edges(self, indices: list | np.ndarray = None):
-        if indices is not None:
-            ee = [cdt.Edge(ie[0], ie[1]) for ie in indices]
-        else:
-            n = len(self.t.vertices)
-            ee = [cdt.Edge(i, i + 1) for i in range(n - 1)]
-            ee.append(cdt.Edge(n - 1, 0))
-        self.t.insert_edges(ee)
+    def insert_edges(self, indices: list | np.ndarray | None = None):
+        # The native vertex list also includes a temporary super-triangle.
+        # Constraint indices must refer only to the supplied vertices.
+        n = self._vertex_count
+        if indices is None:
+            if n < 3:
+                raise ValueError("A polygon needs at least three vertices")
+            indices = [(i, (i + 1) % n) for i in range(n)]
+        edges = []
+        for start, end in indices:
+            if not (0 <= start < n and 0 <= end < n):
+                raise ValueError(
+                    f"Constraint outside vertex range: {start}, {end}"
+                )
+            if start != end:
+                edges.append(cdt.Edge(start, end))
+        self.t.insert_edges(edges)
 
     # settings
     def erase_super_triangle(self):

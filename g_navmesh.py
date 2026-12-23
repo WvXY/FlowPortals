@@ -1,32 +1,31 @@
 import numpy as np
 
 from g_mesh import Mesh
-from g_primitives import Vertex, Point, Face
+from g_primitives import Face, Point, Vertex
 from u_path_finding import a_star
 
 
 class NavMesh(Mesh):
-    def __init__(self):
-        super().__init__()
-
     def find_tripath(self, start, end, dist_func=None):
         f_start = self.get_point_inside_face(start)
         f_end = self.get_point_inside_face(end)
-        path = a_star(f_start, f_end, dist_func)[0]
-        return path
+        return a_star(f_start, f_end, dist_func)[0]
+
+    def find_path(self, start: Point, end: Point, dist_func=None):
+        """Find and simplify a route; unreachable endpoints return None."""
+        return self.simplify(
+            self.find_tripath(start, end, dist_func), start, end
+        )
 
     def simplify(self, tripath, start: Point, end: Point):
         if tripath is None:
             return None
         return self.funnel_algorithm(tripath, start, end)
 
-    # TODO: this function costs about 38% of time. optimize it
     def get_point_inside_face(self, point):
-        for f in self.faces:
-            if f is None or f.flipped:
-                continue
-            if self.is_inside_face(point, f):
-                return f
+        for face in self.faces:
+            if self.is_inside_face(point, face):
+                return face
         return None
 
     def is_inside(self, point):
@@ -34,28 +33,17 @@ class NavMesh(Mesh):
 
     @staticmethod
     def is_inside_face(point: Point, face: Face):
-        # Compute barycentric coordinates using a single cross product
-        # This is more efficient than checking each edge separately
-
-        v0 = face.verts[1] - face.verts[0]
-        v1 = face.verts[2] - face.verts[0]
-        v2 = point - face.verts[0]
-
-        # Compute dot products for barycentric coordinates
-        d00 = np.dot(v0, v0)
-        d01 = np.dot(v0, v1)
-        d11 = np.dot(v1, v1)
-        d20 = np.dot(v2, v0)
-        d21 = np.dot(v2, v1)
-
-        # Compute barycentric coordinates
-        denom = d00 * d11 - d01 * d01
-        v = (d11 * d20 - d01 * d21) / denom
-        w = (d00 * d21 - d01 * d20) / denom
-        u = 1.0 - v - w
-
-        # Check if point is inside triangle
-        return v >= 0 and w >= 0 and u >= 0
+        # Signed subareas avoid division by zero on degenerate triangles.
+        a, b, c = face.verts
+        area = triarea2(a, b, c)
+        if area <= 0:
+            return False
+        tolerance = 1e-12 * area
+        return (
+            triarea2(a, b, point) >= -tolerance
+            and triarea2(b, c, point) >= -tolerance
+            and triarea2(c, a, point) >= -tolerance
+        )
 
     def get_portals(self, tripath):
         portals = []
